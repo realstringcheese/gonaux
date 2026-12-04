@@ -5,7 +5,7 @@
 }
 
 body {
-  background-color: #111114;
+  background-color: #131318;
   color: #f4f4f5;
   font-family: var(--font-sans), system-ui, sans-serif;
   overflow-x: hidden;
@@ -16,14 +16,14 @@ body {
 }
 
 .surface-card {
-  background-color: #24242c;
+  background-color: #21212a;
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 14px;
-  transition: transform 175ms ease, border-color 175ms ease, background-color 175ms ease;
+  transition: transform 175ms ease, border-color 175ms ease;
 }
 
 .surface-card:hover {
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: rgba(129, 140, 248, 0.25);
 }
 
 ::-webkit-scrollbar {
@@ -38,5 +38,5 @@ body {
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(245, 158, 11, 0.5);
+  background: rgba(129, 140, 248, 0.5);
 }
