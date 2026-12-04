@@ -14,10 +14,10 @@ interface Message {
 }
 
 const CHANNELS = [
-  { id: "general", label: "general", desc: "Chill talk, Carti & underground music" },
-  { id: "leaks-talk", label: "leaks-talk", desc: "Snippets, eras & tracklist debates" },
-  { id: "self-promo", label: "self-promo", desc: "Share your beats & mixes" },
-  { id: "help", label: "help-desk", desc: "Spotify Local Files troubleshooting" },
+  { id: "general", label: "general", desc: "Carti, underground drops & live talk" },
+  { id: "leaks-talk", label: "leaks-talk", desc: "Snippets, eras & tracklists" },
+  { id: "self-promo", label: "self-promo", desc: "Beats, mixes & feedback" },
+  { id: "help", label: "help-desk", desc: "Spotify Local Files help" },
 ];
 
 export function ChatWidget({ compact = false }: { compact?: boolean }) {
@@ -28,6 +28,7 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [chatErr, setChatErr] = useState("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadProfilesFor = async (userIds: string[]) => {
@@ -46,6 +47,7 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setChatErr("");
 
     supabase
       .from("messages")
@@ -53,8 +55,9 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
       .eq("channel", channel)
       .order("created_at", { ascending: true })
       .limit(80)
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!active) return;
+        if (error) setChatErr(error.message);
         const list = (data as Message[]) || [];
         setMessages(list);
         setLoading(false);
@@ -62,7 +65,7 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
       });
 
     const sub = supabase
-      .channel(`lounge-${channel}`)
+      .channel(`room-${channel}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `channel=eq.${channel}` },
@@ -90,6 +93,7 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
 
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
+    setChatErr("");
     if (!user) {
       openAuth();
       return;
@@ -98,13 +102,27 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
     if (!text || sending) return;
 
     setSending(true);
-    setInput("");
-    await supabase.from("messages").insert({
-      channel,
-      user_id: user.id,
-      username: profile?.username || "listener",
-      content: text,
-    });
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({
+        channel,
+        user_id: user.id,
+        username: profile?.username || "listener",
+        content: text,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      setChatErr(error.message);
+    } else if (data) {
+      setInput("");
+      const sent = data as Message;
+      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+      if (profile) {
+        setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
+      }
+    }
     setSending(false);
   };
 
@@ -112,36 +130,36 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
-      className={`flex flex-col sleeve-card overflow-hidden ${
+      className={`flex flex-col rounded-lg sleeve-card overflow-hidden ${
         compact ? "h-full" : "h-[calc(100vh-11rem)] min-h-[520px]"
       }`}
     >
-      <div className="border-b border-[#f2ede4]/10 p-3 space-y-1.5 bg-black/20">
+      <div className="border-b border-white/10 p-3 space-y-1.5 bg-black/40">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {CHANNELS.map((c) => (
             <button
               key={c.id}
               onClick={() => setChannel(c.id)}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+              className={`shrink-0 rounded px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition ${
                 c.id === channel
-                  ? "bg-[#f2ede4] text-[#0b0a0d]"
-                  : "border border-[#f2ede4]/15 text-[#9e978e] hover:text-[#f2ede4]"
+                  ? "bg-white text-black"
+                  : "border border-white/10 text-zinc-400 hover:text-white"
               }`}
             >
               #{c.label}
             </button>
           ))}
         </div>
-        {!compact && <p className="text-xs text-[#9e978e] px-1">{activeChannel.desc}</p>}
+        {!compact && <p className="font-mono text-[11px] text-zinc-500 px-1">{activeChannel.desc}</p>}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
         {loading ? (
-          <p className="text-xs text-[#9e978e] text-center py-8">Tuning into #{channel}...</p>
+          <p className="font-mono text-xs text-zinc-500 text-center py-8">LOADING #{channel}...</p>
         ) : messages.length === 0 ? (
           <div className="text-center py-10 space-y-1">
-            <p className="font-editorial text-xl text-[#f2ede4]">Quiet in #{channel}</p>
-            <p className="text-xs text-[#9e978e]">Start the conversation below.</p>
+            <p className="font-display text-lg font-bold uppercase text-white">#{channel} is empty</p>
+            <p className="text-xs text-zinc-500">Drop the first message below.</p>
           </div>
         ) : (
           messages.map((msg) => {
@@ -156,14 +174,10 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
             return (
               <div
                 key={msg.id}
-                className="group flex items-start justify-between gap-2.5 hover:bg-[#f2ede4]/[0.03] px-2 py-1.5 transition"
+                className="group flex items-start justify-between gap-2.5 rounded px-2 py-1.5 hover:bg-white/[0.04] transition"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => openMember(msg.user_id)}
-                    className="mt-0.5 hover:opacity-80 transition"
-                  >
+                  <button type="button" onClick={() => openMember(msg.user_id)} className="mt-0.5">
                     <Avatar url={p?.avatar_url} name={displayName} size="sm" />
                   </button>
                   <div className="min-w-0">
@@ -171,23 +185,21 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
                       <button
                         type="button"
                         onClick={() => openMember(msg.user_id)}
-                        className={`text-xs font-semibold hover:underline ${
-                          isOwn ? "text-amber-200" : "text-sky-300"
+                        className={`text-xs font-bold hover:underline ${
+                          isOwn ? "text-lime-300" : "text-cyan-400"
                         }`}
                       >
                         @{displayName}
                       </button>
-                      <span className="text-[10px] text-[#9e978e]/70">{time}</span>
+                      <span className="font-mono text-[10px] text-zinc-600">{time}</span>
                     </div>
-                    <p className="text-sm text-[#f2ede4]/90 break-words leading-relaxed">
-                      {msg.content}
-                    </p>
+                    <p className="text-sm text-zinc-200 break-words leading-snug">{msg.content}</p>
                   </div>
                 </div>
                 {isOwn && (
                   <button
                     onClick={() => supabase.from("messages").delete().eq("id", msg.id)}
-                    className="opacity-0 group-hover:opacity-100 text-xs text-[#9e978e] hover:text-rose-300 px-1"
+                    className="opacity-0 group-hover:opacity-100 text-xs text-zinc-500 hover:text-rose-400 px-1"
                   >
                     ✕
                   </button>
@@ -199,7 +211,8 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={sendMessage} className="border-t border-[#f2ede4]/10 p-3 bg-black/25">
+      <form onSubmit={sendMessage} className="border-t border-white/10 p-3 bg-black/50 space-y-2">
+        {chatErr && <p className="text-xs text-rose-400">{chatErr}</p>}
         {user ? (
           <div className="flex items-center gap-2">
             <input
@@ -207,24 +220,24 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
               maxLength={500}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Say something in #${channel}...`}
-              className="flex-1 border border-[#f2ede4]/15 bg-black/40 px-3.5 py-2 text-sm text-[#f2ede4] placeholder-zinc-600 focus:border-sky-300/50 focus:outline-none"
+              placeholder={`Message #${channel}...`}
+              className="flex-1 rounded-md border border-white/15 bg-black/70 px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:border-cyan-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="rounded-full bg-[#f2ede4] px-4 py-2 text-xs font-semibold text-[#0b0a0d] hover:bg-white transition disabled:opacity-40"
+              className="rounded-md bg-white px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-cyan-300 transition disabled:opacity-40"
             >
-              Send
+              {sending ? "..." : "SEND"}
             </button>
           </div>
         ) : (
           <button
             type="button"
             onClick={openAuth}
-            className="w-full rounded-full border border-[#f2ede4]/20 py-2 text-xs font-medium text-[#f2ede4] hover:bg-[#f2ede4]/10 transition"
+            className="w-full rounded-md border border-white/20 bg-white/5 py-2.5 font-mono text-xs uppercase tracking-wider text-white hover:border-cyan-400 transition"
           >
-            Claim a @name to chat in #{channel}
+            SIGN IN TO CHAT IN #{channel}
           </button>
         )}
       </form>
