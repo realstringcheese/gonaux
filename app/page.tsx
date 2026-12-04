@@ -1,142 +1,72 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { supabase } from "../lib/supabase";
-import { useAuth } from "../components/AuthContext";
-import { ChatWidget } from "../components/ChatWidget";
-
-interface LatestPoll {
-  id: string;
-  title: string;
-  artist: string;
-}
+import { FeedStream } from "../components/FeedStream";
 
 export default function HomePage() {
-  const { user, openAuth } = useAuth();
-  const [latestPoll, setLatestPoll] = useState<LatestPoll | null>(null);
-
-  useEffect(() => {
-    supabase
-      .from("polls")
-      .select("id, title, artist")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data) setLatestPoll(data as LatestPoll);
-      });
-  }, []);
-
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-8 sm:pt-12">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 space-y-7">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 border border-white/15 bg-white/5 px-3 py-1 rounded font-mono text-[11px] uppercase tracking-widest text-cyan-300">
-              <span>✦</span>
-              <span>GONAUX // UNDERGROUND MUSIC COMMUNITY</span>
-            </div>
-
-            <h1 className="font-display text-5xl sm:text-7xl font-extrabold uppercase tracking-tight leading-[0.92] text-white">
-              UNRELEASED
-              <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-rose-400 to-lime-300">
-                ERAS &amp; LIVE
-              </span>
-              <br />
-              CULTURE.
-            </h1>
-
-            <p className="max-w-xl text-sm sm:text-base text-zinc-400 leading-relaxed">
-              WLR v1 &amp; 16*29 Spotify local files, underground album ratings, fan tracks, and
-              real-time rooms. Built for people actually locked into the music.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                href="/feed"
-                className="rounded-md bg-white px-6 py-3 text-xs font-extrabold uppercase tracking-widest text-black hover:bg-cyan-300 transition"
-              >
-                ENTER MAIN FEED →
-              </Link>
-              <Link
-                href="/vault"
-                className="rounded-md border border-white/20 bg-white/5 px-6 py-3 font-mono text-xs uppercase tracking-wider text-white hover:border-rose-400 transition"
-              >
-                LOCAL FILES VAULT
-              </Link>
-              {!user && (
-                <button
-                  onClick={openAuth}
-                  className="px-3 py-2 font-mono text-xs uppercase text-cyan-400 hover:underline"
-                >
-                  CLAIM @NAME
-                </button>
-              )}
-            </div>
+    <div className="space-y-6">
+      {/* Functional Top Strip: Alerts/News + Unreleased Music Folders CTA */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+        {/* Alerts & Latest News */}
+        <div className="md:col-span-7 surface-card p-5 relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+          <div className="pointer-events-none absolute -top-12 -left-12 h-36 w-36 rounded-full bg-amber-500/15 blur-3xl" />
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-amber-400 flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+              Alerts &amp; Latest News
+            </span>
+            <Link href="/chat" className="font-mono text-[10px] text-zinc-400 hover:text-white">
+              Open Live Chat →
+            </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            <Link
-              href="/vault"
-              className="group rounded-lg sleeve-card p-5 hover:border-cyan-400/60 transition flex flex-col justify-between gap-6"
-            >
-              <div className="flex items-start justify-between">
-                <span className="font-mono text-[11px] uppercase tracking-widest text-cyan-400">
-                  [01] LOCAL FILES
-                </span>
-                <span className="text-zinc-500 group-hover:text-white">→</span>
-              </div>
-              <div>
-                <h2 className="font-display text-2xl font-extrabold uppercase text-white">
-                  WLR V1 &amp; 16*29
-                </h2>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Full Drive downloads + Spotify Local Files setup tutorial.
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/music"
-              className="group rounded-lg sleeve-card p-5 hover:border-rose-400/60 transition flex flex-col justify-between gap-6"
-            >
-              <div className="flex items-start justify-between">
-                <span className="font-mono text-[11px] uppercase tracking-widest text-rose-400">
-                  [02] POLLS &amp; STREAM
-                </span>
-                <span className="text-zinc-500 group-hover:text-white">→</span>
-              </div>
-              <div>
-                <h2 className="font-display text-2xl font-extrabold uppercase text-white">
-                  {latestPoll ? latestPoll.title : "RATE DROPS 1–10"}
-                </h2>
-                <p className="text-xs text-zinc-400 mt-1">
-                  {latestPoll
-                    ? `${latestPoll.artist} — listen & lock your score.`
-                    : "Listen to embedded drops & upload your own tracks."}
-                </p>
-              </div>
-            </Link>
+          <div className="space-y-2.5">
+            <div className="rounded-xl bg-[#17171c] border border-white/[0.06] px-3.5 py-2.5">
+              <p className="text-xs font-semibold text-white">
+                WLR v1 &amp; 16*29 Local Files Ready
+              </p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Official Google Drive folders + iPhone/PC Spotify walkthrough live in Folders.
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#17171c] border border-white/[0.06] px-3.5 py-2.5">
+              <p className="text-xs font-semibold text-white">
+                Community Accounts &amp; Custom PFPs Live
+              </p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Claim your unique @name in Settings, upload tracks, and vote on new drops.
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="lg:col-span-5 h-[530px]">
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="font-mono text-xs uppercase tracking-wider text-zinc-400 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-lime-400 animate-pulse" />
-              LIVE LOUNGE
+        {/* Unreleased / Leaked Music Folders Launchpad */}
+        <div className="md:col-span-5 surface-card p-5 relative overflow-hidden flex flex-col justify-between gap-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+          <div className="pointer-events-none absolute -bottom-10 -right-10 h-36 w-36 rounded-full bg-violet-500/20 blur-3xl" />
+          <div>
+            <span className="inline-block rounded-md bg-violet-500/15 border border-violet-500/30 px-2 py-0.5 font-mono text-[10px] text-violet-300">
+              OFFICIAL + FAN FOLDERS
             </span>
-            <Link href="/chat" className="font-mono text-xs text-white hover:text-cyan-400">
-              FULL SCREEN →
-            </Link>
+            <h2 className="text-lg font-bold text-white mt-2.5">
+              Leaked &amp; Unreleased Folders
+            </h2>
+            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+              Grab the official gonaux packs or browse &amp; share fan-curated local file drives.
+            </p>
           </div>
-          <div className="h-[calc(100%-28px)]">
-            <ChatWidget compact />
-          </div>
+
+          <Link
+            href="/vault"
+            className="w-full text-center rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-black hover:bg-amber-400 transition"
+          >
+            Open Music Folders →
+          </Link>
         </div>
       </div>
+
+      {/* Big Mixed Feed Right on Home */}
+      <FeedStream />
     </div>
   );
 }

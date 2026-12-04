@@ -11,6 +11,7 @@ export interface UserProfile {
   bio: string | null;
   fav_artist: string | null;
   username_updated_at: string | null;
+  is_admin?: boolean;
 }
 
 interface AuthContextType {
