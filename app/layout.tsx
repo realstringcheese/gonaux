@@ -1,69 +1,36 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
-import Link from "next/link";
+import { Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import { AuthProvider } from "../components/AuthContext";
 import { PlayerProvider, PlayerBar } from "../components/MusicPlayer";
+import { Navbar } from "../components/Navbar";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-sans",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-});
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans" });
+const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-display" });
 
 export const metadata: Metadata = {
-  title: "GONAUX // UNDERGROUND MUSIC ARCHIVE",
-  description: "Local files vault, album ratings, live rooms, and underground drops.",
+  title: "gonaux — Music Community & Local Files Hub",
+  description: "Album polls, live community rooms, local files vault, and underground music drops.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
-      <body className="bg-[#050505] text-zinc-100 antialiased bg-grain min-h-screen flex flex-col">
-        <PlayerProvider>
-          <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#050505]/90 backdrop-blur-md">
-            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
-              <div className="flex items-center gap-6">
-                <Link href="/" className="flex items-center gap-2.5">
-                  <span className="h-2 w-2 bg-rose-600 animate-pulse" />
-                  <span className="font-mono text-sm font-bold tracking-[0.2em] text-white">
-                    GONAUX
-                  </span>
-                </Link>
-                <nav className="hidden md:flex items-center gap-6 font-mono text-xs text-zinc-400">
-                  <Link href="/vault" className="hover:text-white transition">
-                    01_VAULT
-                  </Link>
-                  <Link href="/polls" className="hover:text-white transition">
-                    02_POLLS
-                  </Link>
-                  <Link href="/rooms" className="hover:text-white transition">
-                    03_ROOMS
-                  </Link>
-                  <Link href="/promo" className="hover:text-white transition">
-                    04_PROMO
-                  </Link>
-                </nav>
-              </div>
+    <html lang="en" className={`${jakarta.variable} ${spaceGrotesk.variable}`}>
+      <body className="bg-[#070709] text-zinc-100 antialiased min-h-screen flex flex-col relative">
+        {/* Ambient Prismatic Background Glows */}
+        <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+          <div className="aura-float absolute -top-32 -left-24 h-96 w-96 rounded-full bg-cyan-500/15 blur-[130px]" />
+          <div className="aura-float absolute top-1/4 -right-24 h-[28rem] w-[28rem] rounded-full bg-fuchsia-500/15 blur-[140px]" />
+          <div className="aura-float absolute -bottom-32 left-1/3 h-80 w-80 rounded-full bg-lime-400/10 blur-[130px]" />
+        </div>
 
-              <div className="flex items-center gap-3">
-                <span className="hidden sm:inline-flex items-center gap-1.5 border border-zinc-800 px-2.5 py-1 font-mono text-[11px] text-zinc-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  142 ONLINE
-                </span>
-                <button className="border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-200 transition hover:border-rose-600 hover:text-white">
-                  SIGN IN
-                </button>
-              </div>
-            </div>
-          </header>
-
-          <main className="flex-1 pb-24">{children}</main>
-          <PlayerBar />
-        </PlayerProvider>
+        <AuthProvider>
+          <PlayerProvider>
+            <Navbar />
+            <main className="flex-1 pb-28">{children}</main>
+            <PlayerBar />
+          </PlayerProvider>
+        </AuthProvider>
       </body>
     </html>
   );

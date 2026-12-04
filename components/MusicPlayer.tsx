@@ -1,20 +1,21 @@
 "use client";
 
-import React, { createContext, useContext, useState, useRef, useEffect } from "react";
+import React, { createContext, useContext, useState, useRef } from "react";
+import Link from "next/link";
 
 export interface Track {
   id: string;
   title: string;
   artist: string;
-  tag: string;
-  duration: number; // seconds
-  audioUrl?: string;
+  tag?: string;
+  audioUrl: string;
 }
 
 interface PlayerContextType {
   currentTrack: Track | null;
   isPlaying: boolean;
   progress: number;
+  duration: number;
   playTrack: (track: Track) => void;
   togglePlay: () => void;
   seek: (pct: number) => void;
@@ -29,29 +30,11 @@ export function usePlayer() {
 }
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
-  const [currentTrack, setCurrentTrack] = useState<Track | null>({
-    id: "demo-1",
-    title: "NEW_ERA_V1 (ROUGH MIX)",
-    artist: "prod. kxzu",
-    tag: "SELF-PROMO // 148 BPM",
-    duration: 158,
-  });
+  const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [progress, setProgress] = useState(24);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    if (!isPlaying) return;
-    if (currentTrack?.audioUrl && audioRef.current) return;
-
-    const timer = setInterval(() => {
-      setProgress((prev) => {
-        if (!currentTrack) return 0;
-        return prev >= currentTrack.duration ? 0 : prev + 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isPlaying, currentTrack]);
 
   const playTrack = (track: Track) => {
     if (currentTrack?.id === track.id) {
@@ -63,41 +46,41 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setIsPlaying(true);
 
     if (audioRef.current) {
-      if (track.audioUrl) {
-        audioRef.current.src = track.audioUrl;
-        audioRef.current.play().catch(() => {});
-      } else {
-        audioRef.current.pause();
-      }
+      audioRef.current.src = track.audioUrl;
+      audioRef.current.play().catch(() => setIsPlaying(false));
     }
   };
 
   const togglePlay = () => {
-    setIsPlaying((prev) => {
-      const next = !prev;
-      if (audioRef.current && currentTrack?.audioUrl) {
-        next ? audioRef.current.play().catch(() => {}) : audioRef.current.pause();
-      }
-      return next;
-    });
-  };
-
-  const seek = (pct: number) => {
-    if (!currentTrack) return;
-    const newTime = Math.floor((pct / 100) * currentTrack.duration);
-    setProgress(newTime);
-    if (audioRef.current && currentTrack.audioUrl) {
-      audioRef.current.currentTime = newTime;
+    if (!currentTrack || !audioRef.current) return;
+    if (isPlaying) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+    } else {
+      audioRef.current.play().catch(() => {});
+      setIsPlaying(true);
     }
   };
 
+  const seek = (pct: number) => {
+    if (!audioRef.current || !duration) return;
+    const next = (pct / 100) * duration;
+    audioRef.current.currentTime = next;
+    setProgress(next);
+  };
+
   return (
-    <PlayerContext.Provider value={{ currentTrack, isPlaying, progress, playTrack, togglePlay, seek }}>
+    <PlayerContext.Provider
+      value={{ currentTrack, isPlaying, progress, duration, playTrack, togglePlay, seek }}
+    >
       {children}
       <audio
         ref={audioRef}
+        onLoadedMetadata={() => {
+          if (audioRef.current) setDuration(audioRef.current.duration || 0);
+        }}
         onTimeUpdate={() => {
-          if (audioRef.current) setProgress(Math.floor(audioRef.current.currentTime));
+          if (audioRef.current) setProgress(audioRef.current.currentTime || 0);
         }}
         onEnded={() => setIsPlaying(false)}
       />
@@ -106,80 +89,80 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 }
 
 function formatTime(sec: number) {
+  if (!sec || isNaN(sec)) return "0:00";
   const m = Math.floor(sec / 60);
-  const s = sec % 60;
+  const s = Math.floor(sec % 60);
   return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
 export function PlayerBar() {
-  const { currentTrack, isPlaying, progress, togglePlay, seek } = usePlayer();
-  if (!currentTrack) return null;
+  const { currentTrack, isPlaying, progress, duration, togglePlay, seek } = usePlayer();
 
-  const pct = currentTrack.duration > 0 ? (progress / currentTrack.duration) * 100 : 0;
+  if (!currentTrack) {
+    return (
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 hidden sm:flex items-center gap-3 rounded-full glass-card px-4 py-2 text-xs text-zinc-400 shadow-lg">
+        <span className="h-2 w-2 rounded-full prism-line" />
+        <span>Stream ready</span>
+        <span className="text-zinc-600">•</span>
+        <Link href="/music" className="text-zinc-200 hover:text-cyan-300 transition">
+          Drop or play a track →
+        </Link>
+      </div>
+    );
+  }
+
+  const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-zinc-800 bg-[#070708]/95 backdrop-blur-md">
-      {/* Clickable progress bar */}
+    <div className="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-3xl z-30 overflow-hidden rounded-2xl glass-card shadow-2xl">
       <div
-        className="h-1 w-full bg-zinc-900 cursor-pointer group"
+        className="h-1 w-full bg-white/10 cursor-pointer"
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
-          const clickPct = ((e.clientX - rect.left) / rect.width) * 100;
-          seek(Math.max(0, Math.min(100, clickPct)));
+          seek(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
         }}
       >
-        <div
-          className="h-full bg-rose-600 transition-all duration-150 group-hover:bg-rose-500"
-          style={{ width: `${pct}%` }}
-        />
+        <div className="h-full prism-line transition-all duration-150" style={{ width: `${pct}%` }} />
       </div>
 
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-4 min-w-0">
+      <div className="flex items-center justify-between px-4 py-3 gap-4">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={togglePlay}
-            aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-10 w-10 shrink-0 items-center justify-center border border-zinc-700 bg-zinc-950 text-zinc-100 transition hover:border-rose-600 hover:text-rose-500"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-black transition hover:scale-105"
           >
             {isPlaying ? (
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
-                <rect x="2" y="1" width="3.5" height="12" />
-                <rect x="8.5" y="1" width="3.5" height="12" />
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor">
+                <rect x="2" y="1" width="3.5" height="12" rx="1" />
+                <rect x="8.5" y="1" width="3.5" height="12" rx="1" />
               </svg>
             ) : (
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor">
                 <polygon points="3,1 13,7 3,13" />
               </svg>
             )}
           </button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-sm font-semibold tracking-tight text-zinc-100">
-                {currentTrack.title}
-              </span>
-              <span className="hidden sm:inline-block border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                {currentTrack.tag}
-              </span>
-            </div>
-            <p className="truncate font-mono text-xs text-zinc-500">{currentTrack.artist}</p>
+            <p className="truncate text-sm font-semibold text-white">{currentTrack.title}</p>
+            <p className="truncate text-xs text-zinc-400">@{currentTrack.artist}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-4 shrink-0">
-          <div className="hidden md:flex items-center gap-1 h-4">
-            {[40, 85, 55, 100, 35, 75, 60, 90, 45].map((h, i) => (
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="hidden sm:flex items-end gap-1 h-4">
+            {[45, 90, 60, 100, 50, 80].map((h, i) => (
               <span
                 key={i}
-                className={`w-[2px] transition-all duration-300 ${
-                  isPlaying ? "bg-rose-600 animate-pulse" : "bg-zinc-700"
+                className={`w-[2.5px] rounded-full transition-all ${
+                  isPlaying ? "prism-line animate-pulse" : "bg-zinc-600"
                 }`}
-                style={{ height: isPlaying ? `${h}%` : "25%", animationDelay: `${i * 90}ms` }}
+                style={{ height: isPlaying ? `${h}%` : "25%", animationDelay: `${i * 110}ms` }}
               />
             ))}
           </div>
-          <span className="font-mono text-xs text-zinc-400 tabular-nums">
-            {formatTime(progress)} / {formatTime(currentTrack.duration)}
+          <span className="text-xs text-zinc-400 tabular-nums">
+            {formatTime(progress)} / {formatTime(duration)}
           </span>
         </div>
       </div>

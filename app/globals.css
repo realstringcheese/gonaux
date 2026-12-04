@@ -5,32 +5,61 @@
 }
 
 body {
-  background-color: #050505;
-  color: #f4f4f5;
-  font-family: var(--font-sans), sans-serif;
+  background-color: #070709;
+  color: #f4f4f6;
+  font-family: var(--font-sans), system-ui, sans-serif;
   overflow-x: hidden;
 }
 
-/* Subtle analog grain overlay */
-.bg-grain::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+.font-display {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+}
+
+@keyframes prismShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes floatAura {
+  0%, 100% { transform: translate(0px, 0px) scale(1); }
+  50% { transform: translate(18px, -14px) scale(1.06); }
+}
+
+.prism-line {
+  background: linear-gradient(90deg, #38bdf8, #a855f7, #ec4899, #a3e635, #38bdf8);
+  background-size: 200% 100%;
+  animation: prismShift 8s linear infinite;
+}
+
+.prism-text {
+  background: linear-gradient(95deg, #38bdf8, #e879f9, #ec4899, #bef264);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.glass-card {
+  background: rgba(16, 16, 22, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.aura-float {
+  animation: floatAura 12s ease-in-out infinite;
 }
 
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #050505;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #e11d48;
+  background: rgba(236, 72, 153, 0.6);
 }
