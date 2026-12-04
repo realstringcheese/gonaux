@@ -56,7 +56,7 @@ export function Avatar({
   }
   return (
     <div
-      className={`${dims} shrink-0 rounded-full bg-gradient-to-br from-amber-500/35 to-violet-500/35 border border-white/15 flex items-center justify-center font-semibold text-zinc-100`}
+      className={`${dims} shrink-0 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-semibold text-zinc-100`}
     >
       {initial}
     </div>
@@ -64,8 +64,7 @@ export function Avatar({
 }
 
 function buildFallbackProfile(u: User): UserProfile {
-  const raw =
-    (u.user_metadata?.username as string) || u.email?.split("@")[0] || "member";
+  const raw = (u.user_metadata?.username as string) || u.email?.split("@")[0] || "member";
   const clean = raw.toLowerCase().replace(/[^a-z0-9_.]/g, "") || `user_${u.id.slice(0, 5)}`;
   return {
     id: u.id,
@@ -84,6 +83,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const [authOpen, setAuthOpen] = useState(false);
   const [memberProfile, setMemberProfile] = useState<UserProfile | null>(null);
+  const [followersCount, setFollowersCount] = useState(0);
+  const [followingCount, setFollowingCount] = useState(0);
+  const [isFollowing, setIsFollowing] = useState(false);
 
   const [mode, setMode] = useState<"signin" | "signup">("signup");
   const [email, setEmail] = useState("");
@@ -98,16 +100,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       return;
     }
-
     const fallback = buildFallbackProfile(u);
-
     try {
       const { data } = await supabase.from("profiles").select("*").eq("id", u.id).maybeSingle();
       if (data) {
         setProfile(data as UserProfile);
         return;
       }
-
       const { data: taken } = await supabase
         .from("profiles")
         .select("id")
@@ -115,7 +114,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .maybeSingle();
 
       const uniqueName = taken ? `${fallback.username}_${u.id.slice(0, 4)}` : fallback.username;
-
       const { data: created } = await supabase
         .from("profiles")
         .upsert({ id: u.id, username: uniqueName })
@@ -133,39 +131,73 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
       return;
     }
-
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session?.user ?? null;
       setUser(u);
       syncProfile(u).finally(() => setLoading(false));
     });
-
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session?.user ?? null;
       setUser(u);
       syncProfile(u);
     });
-
     return () => sub.subscription.unsubscribe();
   }, []);
 
   const openMember = async (userId: string) => {
-    const { data } = await supabase.from("profiles").select("*").eq("id", userId).maybeSingle();
-    if (data) setMemberProfile(data as UserProfile);
+    const [{ data: p }, { count: fers }, { count: fing }, { data: rel }] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+      supabase.from("follows").select("*", { count: "exact", head: true }).eq("following_id", userId),
+      supabase.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", userId),
+      user
+        ? supabase
+            .from("follows")
+            .select("follower_id")
+            .eq("follower_id", user.id)
+            .eq("following_id", userId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+    if (p) {
+      setMemberProfile(p as UserProfile);
+      setFollowersCount(fers || 0);
+      setFollowingCount(fing || 0);
+      setIsFollowing(Boolean(rel));
+    }
+  };
+
+  const toggleFollow = async () => {
+    if (!user) return setAuthOpen(true);
+    if (!memberProfile || memberProfile.id === user.id) return;
+
+    if (isFollowing) {
+      setIsFollowing(false);
+      setFollowersCount((c) => Math.max(0, c - 1));
+      await supabase
+        .from("follows")
+        .delete()
+        .eq("follower_id", user.id)
+        .eq("following_id", memberProfile.id);
+    } else {
+      setIsFollowing(true);
+      setFollowersCount((c) => c + 1);
+      await supabase
+        .from("follows")
+        .insert({ follower_id: user.id, following_id: memberProfile.id });
+    }
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
     setAuthInfo("");
-
     if (!isSupabaseConfigured) {
       setAuthError("Supabase keys aren't active in this build. Check Vercel env vars & Redeploy.");
       return;
     }
 
     setSubmitting(true);
-
     try {
       if (mode === "signup") {
         const clean = handle.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
@@ -177,7 +209,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .select("id")
           .ilike("username", clean)
           .maybeSingle();
-
         if (existing) throw new Error(`@${clean} is already taken.`);
 
         const { data, error } = await supabase.auth.signUp({
@@ -186,13 +217,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           options: { data: { username: clean } },
         });
         if (error) throw error;
-
         if (!data.session) {
           setAuthInfo("Account created! Turn OFF 'Confirm email' in Supabase -> Auth -> Email, then Sign In.");
           setSubmitting(false);
           return;
         }
-
         if (data.user) {
           await supabase.from("profiles").upsert({ id: data.user.id, username: clean });
           setUser(data.user);
@@ -243,12 +272,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {authOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-[#24242c] border border-white/10 rounded-[14px] p-6 sm:p-7 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-[#141418] border border-white/12 rounded-2xl p-6 sm:p-7 shadow-2xl">
             <div className="flex items-start justify-between mb-5">
               <div>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400">
-                  gonaux studio
+                <span className="font-mono text-[10px] uppercase tracking-widest text-rose-400">
+                  gonaux // access
                 </span>
                 <h2 className="text-xl font-bold text-white mt-0.5">
                   {mode === "signup" ? "Join the community" : "Welcome back"}
@@ -259,12 +288,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 bg-[#17171c] p-1 rounded-xl border border-white/5 mb-5">
+            <div className="grid grid-cols-2 gap-1 bg-[#0b0b0e] p-1 rounded-xl border border-white/[0.06] mb-5">
               <button
                 type="button"
                 onClick={() => { setMode("signup"); setAuthError(""); setAuthInfo(""); }}
                 className={`py-2 text-xs font-semibold rounded-lg transition ${
-                  mode === "signup" ? "bg-amber-500 text-black" : "text-zinc-400 hover:text-white"
+                  mode === "signup" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 Create Account
@@ -273,7 +302,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => { setMode("signin"); setAuthError(""); setAuthInfo(""); }}
                 className={`py-2 text-xs font-semibold rounded-lg transition ${
-                  mode === "signin" ? "bg-amber-500 text-black" : "text-zinc-400 hover:text-white"
+                  mode === "signin" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 Sign In
@@ -283,14 +312,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             <form onSubmit={handleAuthSubmit} className="space-y-3.5">
               {mode === "signup" && (
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Unique @username</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Unique username</label>
                   <input
                     type="text"
                     required
                     placeholder="slayrfan"
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
                   />
                 </div>
               )}
@@ -303,7 +332,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   placeholder="you@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
                 />
               </div>
 
@@ -316,7 +345,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
                 />
               </div>
 
@@ -326,7 +355,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 </p>
               )}
               {authInfo && (
-                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <p className="rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-xs text-sky-200">
                   {authInfo}
                 </p>
               )}
@@ -334,7 +363,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-black hover:bg-amber-400 transition disabled:opacity-50"
+                className="w-full rounded-xl bg-white py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-50"
               >
                 {submitting ? "Connecting..." : mode === "signup" ? "Create Account" : "Sign In"}
               </button>
@@ -345,32 +374,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       {memberProfile && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
           onClick={() => setMemberProfile(null)}
         >
           <div
-            className="w-full max-w-sm bg-[#24242c] border border-white/10 rounded-[14px] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-sm bg-[#141418] border border-white/12 rounded-2xl p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 <Avatar url={memberProfile.avatar_url} name={memberProfile.username} size="lg" />
                 <div>
                   <h3 className="text-base font-bold text-white">@{memberProfile.username}</h3>
                   {memberProfile.fav_artist && (
-                    <span className="inline-block mt-1 rounded-md bg-violet-500/15 border border-violet-500/30 px-2 py-0.5 font-mono text-[10px] text-violet-300">
+                    <p className="font-mono text-[11px] text-sky-400 mt-0.5">
                       {memberProfile.fav_artist}
-                    </span>
+                    </p>
                   )}
+                  <p className="font-mono text-[11px] text-zinc-400 mt-1">
+                    {followersCount} followers • {followingCount} following
+                  </p>
                 </div>
               </div>
               <button onClick={() => setMemberProfile(null)} className="text-xs text-zinc-400 hover:text-white">
                 ✕
               </button>
             </div>
+
             <p className="text-sm text-zinc-300 leading-relaxed border-t border-white/10 pt-3">
               {memberProfile.bio || "No bio yet."}
             </p>
+
+            {user?.id !== memberProfile.id && (
+              <button
+                onClick={toggleFollow}
+                className={`w-full rounded-xl py-2 text-xs font-semibold transition ${
+                  isFollowing
+                    ? "border border-white/15 bg-white/5 text-zinc-200 hover:border-rose-400/50"
+                    : "bg-white text-black hover:bg-zinc-200"
+                }`}
+              >
+                {isFollowing ? "Following" : "Follow"}
+              </button>
+            )}
           </div>
         </div>
       )}

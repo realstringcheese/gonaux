@@ -100,15 +100,15 @@ export function PlayerBar() {
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
   return (
-    <footer className="fixed bottom-0 left-0 right-0 z-40 h-[72px] border-t border-white/[0.07] bg-[#101014]/90 backdrop-blur-xl">
+    <footer className="fixed bottom-0 left-0 right-0 z-40 h-[72px] border-t border-white/[0.08] bg-[#09090b]/90 backdrop-blur-xl">
       {currentTrack && (
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-indigo-500/10 via-sky-500/10 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-rose-500/10 via-sky-400/10 to-transparent" />
       )}
 
       {!currentTrack ? (
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-6">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#21212a] border border-white/10 flex items-center justify-center text-indigo-400">
+            <div className="h-10 w-10 rounded-lg bg-[#141418] border border-white/10 flex items-center justify-center text-rose-400">
               ♪
             </div>
             <div>
@@ -118,7 +118,7 @@ export function PlayerBar() {
           </div>
           <Link
             href="/music"
-            className="rounded-lg bg-[#21212a] border border-white/10 px-3.5 py-1.5 text-xs font-medium text-indigo-300 hover:border-indigo-400/50 transition"
+            className="rounded-lg bg-[#141418] border border-white/10 px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/30 transition"
           >
             Polls &amp; Drops →
           </Link>
@@ -126,7 +126,7 @@ export function PlayerBar() {
       ) : (
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0 w-1/3">
-            <div className="h-11 w-11 shrink-0 rounded-lg bg-gradient-to-br from-indigo-500/35 to-sky-400/35 border border-white/15 flex items-center justify-center font-bold text-white text-sm">
+            <div className="h-11 w-11 shrink-0 rounded-lg bg-zinc-900 border border-white/15 flex items-center justify-center font-bold text-white text-sm">
               {currentTrack.title.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -138,7 +138,7 @@ export function PlayerBar() {
           <div className="flex flex-col items-center gap-1.5 flex-1 max-w-md">
             <button
               onClick={togglePlay}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-500 text-white hover:bg-indigo-400 transition text-xs font-bold"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-black hover:bg-zinc-200 transition text-xs font-bold"
             >
               {isPlaying ? "❚❚" : "▶"}
             </button>
@@ -154,7 +154,7 @@ export function PlayerBar() {
                 }}
               >
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-400 transition-all duration-150"
+                  className="h-full rounded-full bg-gradient-to-r from-rose-400 via-sky-400 to-lime-300 transition-all duration-150"
                   style={{ width: `${pct}%` }}
                 />
               </div>
@@ -166,7 +166,7 @@ export function PlayerBar() {
 
           <div className="hidden sm:flex justify-end w-1/3">
             {currentTrack.tag && (
-              <span className="rounded-md bg-sky-500/10 border border-sky-400/20 px-2.5 py-1 font-mono text-[10px] text-sky-300">
+              <span className="rounded-md bg-white/5 border border-white/10 px-2.5 py-1 font-mono text-[10px] text-zinc-300">
                 {currentTrack.tag}
               </span>
             )}

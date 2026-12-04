@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, Avatar } from "./AuthContext";
 import { Logo } from "./Logo";
+import { NotificationBell } from "./NotificationBell";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -12,7 +13,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const primaryTabs = [
-    { href: "/", label: "Home", icon: "⌂" },
+    { href: "/", label: "Home", icon: "✦" },
     { href: "/feed", label: "Main Feed", icon: "▤" },
     { href: "/vault", label: "Music Folders", icon: "◈" },
     { href: "/music", label: "Polls & Drops", icon: "♫" },
@@ -20,15 +21,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/settings", label: "Settings", icon: "⚙" },
   ];
 
-  const feedFilters = [
-    { href: "/feed?filter=all", label: "# all-posts" },
-    { href: "/feed?filter=music", label: "# self-promo" },
-    { href: "/feed?filter=poll", label: "# drop-polls" },
-    { href: "/feed?filter=discussion", label: "# music-recs" },
+  const feedCategories = [
+    { href: "/feed?filter=all", label: "All Posts" },
+    { href: "/feed?filter=music", label: "Self-Promo" },
+    { href: "/feed?filter=poll", label: "Drop Polls" },
+    { href: "/feed?filter=discussion", label: "Music Recs" },
   ];
 
   const SidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#131318] border-r border-white/[0.06] select-none">
+    <div className="flex h-full flex-col justify-between bg-[#0b0b0e] border-r border-white/[0.07] select-none">
       <div className="p-3.5 space-y-6 overflow-y-auto">
         <div className="flex items-center justify-between px-1.5 pt-1">
           <Link href="/" onClick={() => setMobileMenu(false)} className="flex items-center gap-2.5">
@@ -39,7 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             href="/feed?compose=1"
             onClick={() => setMobileMenu(false)}
             title="New Post"
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500 text-sm font-bold text-white hover:bg-indigo-400 transition"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-sm font-bold text-black hover:bg-zinc-200 transition"
           >
             +
           </Link>
@@ -55,17 +56,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileMenu(false)}
                 className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm transition ${
                   active
-                    ? "bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 font-semibold"
+                    ? "bg-white/10 text-white border border-white/15 font-semibold"
                     : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100 border border-transparent"
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className={`text-xs ${active ? "text-indigo-300" : "text-zinc-500"}`}>
+                  <span className={`text-xs ${active ? "text-rose-400" : "text-zinc-500"}`}>
                     {tab.icon}
                   </span>
                   <span>{tab.label}</span>
                 </div>
-                {tab.live && <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />}
+                {tab.live && <span className="h-2 w-2 rounded-full bg-lime-400 animate-pulse" />}
               </Link>
             );
           })}
@@ -73,9 +74,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="space-y-1 border-t border-white/[0.06] pt-4">
           <p className="px-3 font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-1.5">
-            Feed Filters
+            Browse Feed
           </p>
-          {feedFilters.map((item) => (
+          {feedCategories.map((item) => (
             <Link
               key={item.label}
               href={item.href}
@@ -88,8 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* Bottom User Card */}
-      <div className="border-t border-white/[0.06] bg-[#101014] p-3">
+      <div className="border-t border-white/[0.07] bg-[#08080a] p-3">
         {user ? (
           <div className="flex items-center justify-between gap-2">
             <Link
@@ -104,12 +104,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     @{profile?.username || "member"}
                   </p>
                   {profile?.is_admin && (
-                    <span className="rounded bg-indigo-500/20 px-1 py-0.5 font-mono text-[9px] text-indigo-300">
+                    <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
                       MOD
                     </span>
                   )}
                 </div>
-                <p className="font-mono text-[10px] text-emerald-400">Online</p>
+                <p className="font-mono text-[10px] text-lime-400">Online</p>
               </div>
             </Link>
             <Link
@@ -123,7 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ) : (
           <button
             onClick={openAuth}
-            className="w-full rounded-xl bg-indigo-500 py-2 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+            className="w-full rounded-xl bg-white py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
           >
             Sign In / Join
           </button>
@@ -133,39 +133,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#191920]">
+    <div className="flex h-screen w-full overflow-hidden bg-[#0e0e12]">
       <aside className="hidden md:block w-[232px] shrink-0 pb-[72px]">{SidebarContent}</aside>
 
-      <div className="flex-1 flex flex-col min-w-0 bg-[#191920]">
-        <div className="flex md:hidden items-center justify-between border-b border-white/[0.06] bg-[#131318] px-4 py-2.5">
-          <button
-            onClick={() => setMobileMenu(true)}
-            className="rounded-lg border border-white/10 bg-[#21212a] px-3 py-1.5 text-xs font-medium text-white"
-          >
-            ☰ Menu
-          </button>
-          <Link href="/" className="flex items-center gap-2">
-            <Logo size={22} />
-            <span className="text-sm font-bold text-white">gonaux</span>
-          </Link>
-          {user ? (
-            <Link href="/settings">
-              <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="sm" />
-            </Link>
-          ) : (
-            <button onClick={openAuth} className="text-xs font-semibold text-indigo-400">
-              Sign In
+      <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">
+        {/* Clean Top Utility Bar with Notification Bell */}
+        <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileMenu(true)}
+              className="md:hidden rounded-lg border border-white/10 bg-[#16161b] px-3 py-1.5 text-xs font-medium text-white"
+            >
+              ☰ Menu
             </button>
-          )}
-        </div>
+            <span className="hidden sm:inline-block font-mono text-[11px] text-zinc-500 tracking-wider">
+              GONAUX // MUSIC ARCHIVE &amp; COMMUNITY
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <NotificationBell />
+            {!user && (
+              <button
+                onClick={openAuth}
+                className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
+        </header>
 
         <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-28">
-          <div className="mx-auto max-w-[680px]">{children}</div>
+          <div className="mx-auto max-w-[740px]">{children}</div>
         </main>
       </div>
 
       {mobileMenu && (
-        <div className="fixed inset-0 z-50 flex md:hidden bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex md:hidden bg-black/75 backdrop-blur-sm">
           <div className="w-64 h-full">{SidebarContent}</div>
           <div className="flex-1" onClick={() => setMobileMenu(false)} />
         </div>

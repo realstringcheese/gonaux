@@ -38,7 +38,7 @@ export default function SettingsPage() {
         </p>
         <button
           onClick={openAuth}
-          className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-bold text-black hover:bg-amber-400 transition"
+          className="rounded-xl bg-white px-6 py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
         >
           Sign In / Join
         </button>
@@ -143,7 +143,7 @@ export default function SettingsPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
             Account &amp; Profile
           </span>
           <h1 className="text-2xl font-bold text-white mt-0.5">Settings</h1>
@@ -160,7 +160,7 @@ export default function SettingsPage() {
         <div className="flex items-center gap-4 border-b border-white/10 pb-5">
           <Avatar url={profile?.avatar_url} name={editName || "user"} size="lg" />
           <div className="space-y-1.5">
-            <label className="inline-block cursor-pointer rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400 transition">
+            <label className="inline-block cursor-pointer rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition">
               {uploadingPfp ? "Uploading..." : "Upload PFP"}
               <input type="file" accept="image/*" onChange={handlePfpUpload} className="hidden" />
             </label>
@@ -171,60 +171,4 @@ export default function SettingsPage() {
         <form onSubmit={handleSave} className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-medium text-zinc-300">Username</label>
-              <span className="font-mono text-[11px] text-amber-400">
-                {daysUntilNameChange > 0
-                  ? `Next change in ${daysUntilNameChange}d`
-                  : "7-day cooldown ready"}
-              </span>
-            </div>
-            <input
-              type="text"
-              value={editName}
-              disabled={daysUntilNameChange > 0}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white disabled:opacity-50 focus:border-amber-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Current Rotation / Favorite Artist
-            </label>
-            <input
-              type="text"
-              maxLength={50}
-              placeholder="e.g. Playboi Carti, Slayr, WLR v1"
-              value={editArtist}
-              onChange={(e) => setEditArtist(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-violet-400 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Bio</label>
-            <textarea
-              rows={3}
-              maxLength={160}
-              placeholder="What are you listening to?"
-              value={editBio}
-              onChange={(e) => setEditBio(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-500 focus:outline-none resize-none"
-            />
-          </div>
-
-          {error && <p className="text-xs text-rose-400">{error}</p>}
-          {status && <p className="text-xs text-emerald-400">{status}</p>}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-bold text-black hover:bg-amber-400 transition"
-          >
-            {saving ? "Saving..." : "Save Profile"}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
+              <label className="text-xs font-medium text-zinc

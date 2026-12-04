@@ -42,6 +42,11 @@ interface PollComment {
   created_at: string;
 }
 
+interface PostLike {
+  user_id: string;
+  post_id: string;
+}
+
 type StreamItem =
   | { kind: "post"; created_at: string; data: FeedPost }
   | { kind: "poll"; created_at: string; data: Poll };
@@ -75,7 +80,7 @@ function WaveformScrubber({
           <div
             key={i}
             className={`flex-1 rounded-full transition-colors duration-150 ${
-              played ? "bg-indigo-400" : "bg-white/15 hover:bg-white/30"
+              played ? "bg-rose-400" : "bg-white/15 hover:bg-white/30"
             }`}
             style={{ height: `${h}%` }}
           />
@@ -100,12 +105,14 @@ export function FeedStream({
   const [items, setItems] = useState<StreamItem[]>([]);
   const [votes, setVotes] = useState<PollVote[]>([]);
   const [comments, setComments] = useState<PollComment[]>([]);
+  const [likes, setLikes] = useState<PostLike[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
   const [loading, setLoading] = useState(true);
 
   const [samplePollPick, setSamplePollPick] = useState<number | null>(null);
   const [sampleWavePlaying, setSampleWavePlaying] = useState(false);
   const [sampleWavePct, setSampleWavePct] = useState(34);
+  const [sampleLiked, setSampleLiked] = useState(false);
   const [savedSampleRec, setSavedSampleRec] = useState(false);
 
   const [showComposer, setShowComposer] = useState(initialCompose);
@@ -133,13 +140,19 @@ export function FeedStream({
 
   const loadFeed = async () => {
     setLoading(true);
-    const [{ data: postsData }, { data: pollsData }, { data: votesData }, { data: commData }] =
-      await Promise.all([
-        supabase.from("feed_posts").select("*").order("created_at", { ascending: false }).limit(40),
-        supabase.from("polls").select("*").order("created_at", { ascending: false }).limit(20),
-        supabase.from("poll_votes").select("poll_id, user_id, score"),
-        supabase.from("poll_comments").select("*").order("created_at", { ascending: true }).limit(100),
-      ]);
+    const [
+      { data: postsData },
+      { data: pollsData },
+      { data: votesData },
+      { data: commData },
+      { data: likesData },
+    ] = await Promise.all([
+      supabase.from("feed_posts").select("*").order("created_at", { ascending: false }).limit(40),
+      supabase.from("polls").select("*").order("created_at", { ascending: false }).limit(20),
+      supabase.from("poll_votes").select("poll_id, user_id, score"),
+      supabase.from("poll_comments").select("*").order("created_at", { ascending: true }).limit(100),
+      supabase.from("post_likes").select("user_id, post_id"),
+    ]);
 
     const merged: StreamItem[] = [
       ...((postsData as FeedPost[]) || []).map((p) => ({
@@ -157,6 +170,7 @@ export function FeedStream({
     setItems(merged);
     setVotes((votesData as PollVote[]) || []);
     setComments((commData as PollComment[]) || []);
+    setLikes((likesData as PostLike[]) || []);
     setLoading(false);
 
     const userIds = Array.from(new Set(((postsData as FeedPost[]) || []).map((p) => p.user_id)));
@@ -196,6 +210,19 @@ export function FeedStream({
     setShowComposer(false);
     setPosting(false);
     loadFeed();
+  };
+
+  const toggleLike = async (postId: string) => {
+    if (!user) return openAuth();
+    const already = likes.some((l) => l.post_id === postId && l.user_id === user.id);
+
+    if (already) {
+      setLikes((prev) => prev.filter((l) => !(l.post_id === postId && l.user_id === user.id)));
+      await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
+    } else {
+      setLikes((prev) => [...prev, { post_id: postId, user_id: user.id }]);
+      await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
+    }
   };
 
   const castVote = async (pollId: string, score: number) => {
@@ -242,14 +269,14 @@ export function FeedStream({
 
   return (
     <div className="space-y-4">
-      <div className="surface-card p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] space-y-3">
+      <div className="surface-card p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto">
             {[
               { id: "all", label: "All Posts" },
               { id: "music", label: "Self-Promo" },
-              { id: "poll", label: "Polls" },
-              { id: "discussion", label: "Recommendations" },
+              { id: "poll", label: "Drop Polls" },
+              { id: "discussion", label: "Music Recs" },
               { id: "question", label: "Questions" },
             ].map((f) => (
               <button
@@ -257,8 +284,8 @@ export function FeedStream({
                 onClick={() => setFilter(f.id as typeof filter)}
                 className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   filter === f.id
-                    ? "bg-indigo-500 text-white font-semibold"
-                    : "bg-[#16161c] text-zinc-400 hover:text-white"
+                    ? "bg-white text-black font-semibold"
+                    : "bg-[#0b0b0e] text-zinc-400 hover:text-white"
                 }`}
               >
                 {f.label}
@@ -275,7 +302,7 @@ export function FeedStream({
             </button>
             <button
               onClick={() => (user ? setShowComposer((v) => !v) : openAuth())}
-              className="rounded-lg bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+              className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
             >
               {showComposer ? "Cancel" : "+ Create Post"}
             </button>
@@ -291,7 +318,7 @@ export function FeedStream({
                   type="button"
                   onClick={() => setPostType(t)}
                   className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
-                    postType === t ? "bg-indigo-500 text-white" : "bg-[#16161c] text-zinc-400"
+                    postType === t ? "bg-white text-black font-semibold" : "bg-[#0b0b0e] text-zinc-400"
                   }`}
                 >
                   {t === "discussion" ? "Music Rec / Crate Pick" : "Ask Community"}
@@ -309,7 +336,7 @@ export function FeedStream({
                   ? "Ask about local files, eras, or production..."
                   : "Track or album recommendation..."
               }
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
             />
             <textarea
               rows={2}
@@ -317,7 +344,7 @@ export function FeedStream({
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="For fans of... / your pitch or context"
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none resize-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none resize-none"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
@@ -325,21 +352,21 @@ export function FeedStream({
                 value={embedUrl}
                 onChange={(e) => setEmbedUrl(e.target.value)}
                 placeholder="Spotify / SoundCloud / YouTube link"
-                className="rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
+                className="rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
               />
               <input
                 type="text"
                 value={tag}
                 onChange={(e) => setTag(e.target.value)}
                 placeholder="Vibe tag (e.g. Dark Trap)"
-                className="rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
+                className="rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
               />
             </div>
             <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={posting}
-                className="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+                className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200"
               >
                 {posting ? "Posting..." : "Post to Feed"}
               </button>
@@ -364,17 +391,14 @@ export function FeedStream({
             ];
 
             return (
-              <div
-                key={`poll-${poll.id}`}
-                className="surface-card p-5 space-y-4 hover:-translate-y-[1px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-              >
+              <div key={`poll-${poll.id}`} className="surface-card p-5 space-y-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <div className="h-14 w-14 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500/35 to-sky-400/25 border border-white/10 flex items-center justify-center font-bold text-white text-lg">
+                    <div className="h-14 w-14 shrink-0 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center font-bold text-white text-lg">
                       {poll.title.charAt(0)}
                     </div>
                     <div>
-                      <span className="inline-block rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                      <span className="inline-block rounded-md bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
                         ALBUM POLL
                       </span>
                       <h2 className="text-lg font-bold text-white mt-1">{poll.title}</h2>
@@ -401,11 +425,11 @@ export function FeedStream({
                         key={b.label}
                         onClick={() => castVote(poll.id, b.score)}
                         className={`relative w-full h-[42px] rounded-lg overflow-hidden border text-left px-3.5 flex items-center justify-between transition ${
-                          picked ? "border-indigo-400" : "border-white/[0.07] hover:border-white/20"
-                        } bg-[#16161c]`}
+                          picked ? "border-rose-400/70" : "border-white/[0.07] hover:border-white/20"
+                        } bg-[#0b0b0e]`}
                       >
                         <div
-                          className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500/35 to-sky-400/20 transition-all duration-300"
+                          className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500/25 via-purple-500/20 to-sky-400/15 transition-all duration-300"
                           style={{ width: `${pct}%` }}
                         />
                         <span className="relative z-10 text-xs font-medium text-white">{b.label}</span>
@@ -420,7 +444,7 @@ export function FeedStream({
                 <div className="border-t border-white/[0.07] pt-3">
                   <button
                     onClick={() => setOpenCommentsFor(openCommentsFor === poll.id ? null : poll.id)}
-                    className="font-mono text-[11px] text-zinc-400 hover:text-indigo-300 transition"
+                    className="font-mono text-[11px] text-zinc-400 hover:text-white transition"
                   >
                     💬 {pComments.length} comment(s) — {openCommentsFor === poll.id ? "Hide" : "Discuss"}
                   </button>
@@ -428,8 +452,8 @@ export function FeedStream({
                   {openCommentsFor === poll.id && (
                     <div className="mt-3 space-y-2.5">
                       {pComments.map((c) => (
-                        <div key={c.id} className="rounded-lg bg-[#16161c] px-3 py-2 text-xs">
-                          <span className="font-semibold text-indigo-300">@{c.username}</span>{" "}
+                        <div key={c.id} className="rounded-lg bg-[#0b0b0e] px-3 py-2 text-xs">
+                          <span className="font-semibold text-sky-400">@{c.username}</span>{" "}
                           <span className="text-zinc-300">{c.content}</span>
                         </div>
                       ))}
@@ -439,11 +463,11 @@ export function FeedStream({
                           value={commentText}
                           onChange={(e) => setCommentText(e.target.value)}
                           placeholder="Add your take on this drop..."
-                          className="flex-1 rounded-lg border border-white/10 bg-[#16161c] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-white/10 bg-[#0b0b0e] px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none"
                         />
                         <button
                           onClick={() => submitPollComment(poll.id)}
-                          className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white"
+                          className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black"
                         >
                           Post
                         </button>
@@ -461,20 +485,20 @@ export function FeedStream({
           const active = currentTrack?.id === post.id;
           const trackPct = active && duration > 0 ? (progress / duration) * 100 : 0;
 
+          const postLikes = likes.filter((l) => l.post_id === post.id);
+          const likedByMe = Boolean(user && postLikes.some((l) => l.user_id === user.id));
+
           if (post.type === "music") {
             return (
-              <div
-                key={`post-${post.id}`}
-                className="surface-card p-5 space-y-3.5 hover:-translate-y-[1px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-              >
+              <div key={`post-${post.id}`} className="surface-card p-5 space-y-3.5">
                 <div className="flex items-start gap-4">
-                  <div className="h-[84px] w-[84px] shrink-0 rounded-xl bg-gradient-to-br from-indigo-500/35 to-sky-400/25 border border-white/10 flex items-center justify-center text-2xl font-bold text-white">
+                  <div className="h-[84px] w-[84px] shrink-0 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center text-2xl font-bold text-white">
                     {post.title.charAt(0).toUpperCase()}
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                      <span className="rounded-md bg-sky-400/10 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300">
                         SELF-PROMO
                       </span>
                       {post.tag && <span className="font-mono text-[11px] text-zinc-400">{post.tag}</span>}
@@ -491,7 +515,7 @@ export function FeedStream({
                 </div>
 
                 {post.body && (
-                  <p className="text-xs text-zinc-300 bg-[#16161c] rounded-xl p-3 border border-white/[0.05]">
+                  <p className="text-xs text-zinc-300 bg-[#0b0b0e] rounded-xl p-3 border border-white/[0.06]">
                     {post.body}
                   </p>
                 )}
@@ -508,7 +532,7 @@ export function FeedStream({
                           audioUrl: post.audio_url!,
                         })
                       }
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-white font-bold hover:bg-indigo-400 transition text-xs"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-black font-bold hover:bg-zinc-200 transition text-xs"
                     >
                       {active && isPlaying ? "❚❚" : "▶"}
                     </button>
@@ -534,27 +558,54 @@ export function FeedStream({
                 )}
 
                 <MediaEmbed url={post.embed_url} />
+
+                <div className="flex items-center justify-between pt-1 border-t border-white/[0.06]">
+                  <button
+                    onClick={() => toggleLike(post.id)}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs transition ${
+                      likedByMe ? "text-rose-400 bg-rose-500/10" : "text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    <span>{likedByMe ? "♥" : "♡"}</span>
+                    <span>{postLikes.length}</span>
+                  </button>
+                  <span className="font-mono text-[10px] text-zinc-500">
+                    {new Date(post.created_at).toLocaleDateString()}
+                  </span>
+                </div>
               </div>
             );
           }
 
           return (
-            <div
-              key={`post-${post.id}`}
-              className="surface-card p-5 space-y-3 hover:-translate-y-[1px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-            >
+            <div key={`post-${post.id}`} className="surface-card p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <button onClick={() => openMember(post.user_id)} className="flex items-center gap-2.5 text-left">
                   <Avatar url={p?.avatar_url} name={displayName} size="sm" />
                   <span className="text-xs font-semibold text-zinc-200 hover:underline">@{displayName}</span>
                 </button>
-                <span className="rounded-md bg-sky-500/10 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300 uppercase">
+                <span className="rounded-md bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 font-mono text-[10px] text-lime-300 uppercase">
                   {post.type === "question" ? "Question" : post.tag || "Recommendation"}
                 </span>
               </div>
               <h3 className="text-base font-bold text-white">{post.title}</h3>
               {post.body && <p className="text-sm text-zinc-300 leading-relaxed">{post.body}</p>}
               <MediaEmbed url={post.embed_url} />
+
+              <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                <button
+                  onClick={() => toggleLike(post.id)}
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs transition ${
+                    likedByMe ? "text-rose-400 bg-rose-500/10" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <span>{likedByMe ? "♥" : "♡"}</span>
+                  <span>{postLikes.length}</span>
+                </button>
+                <span className="font-mono text-[10px] text-zinc-500">
+                  {new Date(post.created_at).toLocaleDateString()}
+                </span>
+              </div>
             </div>
           );
         })}
@@ -570,15 +621,15 @@ export function FeedStream({
           </div>
 
           {(filter === "all" || filter === "poll") && (
-            <div className="surface-card p-5 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="surface-card p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5">
-                  <div className="h-14 w-14 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500/40 to-sky-400/30 border border-white/15 flex items-center justify-center font-bold text-white">
+                  <div className="h-14 w-14 shrink-0 rounded-xl bg-zinc-900 border border-white/15 flex items-center justify-center font-bold text-white">
                     SL
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                      <span className="rounded-md bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
                         NEW RELEASE POLL
                       </span>
                       <span className="font-mono text-[10px] text-zinc-500">SAMPLE</span>
@@ -599,11 +650,11 @@ export function FeedStream({
                       key={tier.label}
                       onClick={() => setSamplePollPick(idx)}
                       className={`relative w-full h-[42px] rounded-lg overflow-hidden border text-left px-3.5 flex items-center justify-between transition ${
-                        active ? "border-indigo-400" : "border-white/[0.07] hover:border-white/20"
-                      } bg-[#16161c]`}
+                        active ? "border-rose-400/70" : "border-white/[0.07] hover:border-white/20"
+                      } bg-[#0b0b0e]`}
                     >
                       <div
-                        className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500/35 to-sky-400/20 transition-all duration-300"
+                        className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500/25 via-purple-500/20 to-sky-400/15 transition-all duration-300"
                         style={{ width: `${pct}%` }}
                       />
                       <span className="relative z-10 text-xs font-medium text-white">{tier.label}</span>
@@ -618,22 +669,22 @@ export function FeedStream({
           )}
 
           {(filter === "all" || filter === "music") && (
-            <div className="surface-card p-5 space-y-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="surface-card p-5 space-y-3.5">
               <div className="flex items-start gap-4">
-                <div className="h-[84px] w-[84px] shrink-0 rounded-xl bg-gradient-to-tr from-indigo-500/35 to-sky-400/30 border border-white/15 flex items-center justify-center font-mono text-xs text-white">
+                <div className="h-[84px] w-[84px] shrink-0 rounded-xl bg-zinc-900 border border-white/15 flex items-center justify-center font-mono text-xs text-white">
                   WAV
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                      <span className="rounded-md bg-sky-400/10 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300">
                         SELF-PROMO
                       </span>
                       <span className="font-mono text-[10px] text-zinc-500">SAMPLE</span>
                     </div>
                     <div className="flex gap-1.5 font-mono text-[10px] text-zinc-400">
-                      <span className="rounded bg-[#16161c] px-2 py-0.5">148 BPM</span>
-                      <span className="rounded bg-[#16161c] px-2 py-0.5">DARK SYNTH</span>
+                      <span className="rounded bg-[#0b0b0e] px-2 py-0.5">148 BPM</span>
+                      <span className="rounded bg-[#0b0b0e] px-2 py-0.5">DARK SYNTH</span>
                     </div>
                   </div>
                   <h3 className="text-base font-bold text-white mt-1.5">3AM Studio Rough Mix (Demo)</h3>
@@ -641,14 +692,14 @@ export function FeedStream({
                 </div>
               </div>
 
-              <p className="text-xs text-zinc-300 bg-[#16161c] rounded-xl p-3 border border-white/[0.05]">
+              <p className="text-xs text-zinc-300 bg-[#0b0b0e] rounded-xl p-3 border border-white/[0.06]">
                 &ldquo;Liner note: layered an analog lead over distorted 808s—let me know if the mix hits.&rdquo;
               </p>
 
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setSampleWavePlaying((p) => !p)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-white font-bold hover:bg-indigo-400 transition text-xs"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-black font-bold hover:bg-zinc-200 transition text-xs"
                 >
                   {sampleWavePlaying ? "❚❚" : "▶"}
                 </button>
@@ -659,16 +710,23 @@ export function FeedStream({
                     onScrub={(pct) => setSampleWavePct(pct)}
                   />
                 </div>
-                <span className="font-mono text-[11px] text-zinc-400 shrink-0">2:14</span>
+                <button
+                  onClick={() => setSampleLiked((v) => !v)}
+                  className={`font-mono text-xs px-2 py-1 rounded ${
+                    sampleLiked ? "text-rose-400" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {sampleLiked ? "♥ 19" : "♡ 18"}
+                </button>
               </div>
             </div>
           )}
 
           {(filter === "all" || filter === "discussion") && (
-            <div className="surface-card p-5 space-y-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="surface-card p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-sky-500/15 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                  <span className="rounded-md bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 font-mono text-[10px] text-lime-300">
                     RECOMMENDATION
                   </span>
                   <span className="font-mono text-[10px] text-zinc-500">SAMPLE CRATE PICK</span>
@@ -677,8 +735,8 @@ export function FeedStream({
                   onClick={() => setSavedSampleRec((v) => !v)}
                   className={`rounded-lg px-3 py-1 text-xs font-medium border transition ${
                     savedSampleRec
-                      ? "border-indigo-400 bg-indigo-500/15 text-indigo-300"
-                      : "border-white/10 bg-[#16161c] text-zinc-300 hover:border-white/25"
+                      ? "border-white bg-white text-black"
+                      : "border-white/10 bg-[#0b0b0e] text-zinc-300 hover:border-white/25"
                   }`}
                 >
                   {savedSampleRec ? "✓ Queued" : "+ Save / Queue"}

@@ -40,6 +40,11 @@ interface PromoTrack {
   created_at: string;
 }
 
+interface PostLike {
+  user_id: string;
+  post_id: string;
+}
+
 export default function MusicPage() {
   const { user, profile, openAuth, openMember } = useAuth();
   const { currentTrack, isPlaying, playTrack } = usePlayer();
@@ -48,9 +53,9 @@ export default function MusicPage() {
   const [votes, setVotes] = useState<PollVote[]>([]);
   const [comments, setComments] = useState<PollComment[]>([]);
   const [tracks, setTracks] = useState<PromoTrack[]>([]);
+  const [likes, setLikes] = useState<PostLike[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
 
-  // Mod Poll Creator
   const [showPollForm, setShowPollForm] = useState(false);
   const [albumTitle, setAlbumTitle] = useState("");
   const [artistName, setArtistName] = useState("");
@@ -58,11 +63,9 @@ export default function MusicPage() {
   const [pollErr, setPollErr] = useState("");
   const [creatingPoll, setCreatingPoll] = useState(false);
 
-  // Poll comments
   const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
   const [commentText, setCommentText] = useState("");
 
-  // Self-Promo Uploader
   const [showUpload, setShowUpload] = useState(false);
   const [trackTitle, setTrackTitle] = useState("");
   const [trackTag, setTrackTag] = useState("");
@@ -74,16 +77,19 @@ export default function MusicPage() {
   const [uploading, setUploading] = useState(false);
 
   const loadAll = async () => {
-    const [{ data: pData }, { data: vData }, { data: cData }, { data: tData }] = await Promise.all([
-      supabase.from("polls").select("*").order("created_at", { ascending: false }),
-      supabase.from("poll_votes").select("poll_id, user_id, score"),
-      supabase.from("poll_comments").select("*").order("created_at", { ascending: true }),
-      supabase.from("feed_posts").select("*").eq("type", "music").order("created_at", { ascending: false }),
-    ]);
+    const [{ data: pData }, { data: vData }, { data: cData }, { data: tData }, { data: lData }] =
+      await Promise.all([
+        supabase.from("polls").select("*").order("created_at", { ascending: false }),
+        supabase.from("poll_votes").select("poll_id, user_id, score"),
+        supabase.from("poll_comments").select("*").order("created_at", { ascending: true }),
+        supabase.from("feed_posts").select("*").eq("type", "music").order("created_at", { ascending: false }),
+        supabase.from("post_likes").select("user_id, post_id"),
+      ]);
 
     setPolls((pData as Poll[]) || []);
     setVotes((vData as PollVote[]) || []);
     setComments((cData as PollComment[]) || []);
+    setLikes((lData as PostLike[]) || []);
     const list = (tData as PromoTrack[]) || [];
     setTracks(list);
 
@@ -154,6 +160,18 @@ export default function MusicPage() {
     setCommentText("");
   };
 
+  const toggleLike = async (postId: string) => {
+    if (!user) return openAuth();
+    const already = likes.some((l) => l.post_id === postId && l.user_id === user.id);
+    if (already) {
+      setLikes((prev) => prev.filter((l) => !(l.post_id === postId && l.user_id === user.id)));
+      await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
+    } else {
+      setLikes((prev) => [...prev, { post_id: postId, user_id: user.id }]);
+      await supabase.from("post_likes").insert({ post_id: postId, user_id: user.id });
+    }
+  };
+
   const uploadTrack = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return openAuth();
@@ -212,23 +230,22 @@ export default function MusicPage() {
 
   return (
     <div className="space-y-10">
-      {/* New Drops Polls (Mod-Only Creation) */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07] pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.08] pb-4">
           <div>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-indigo-400">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-rose-400">
               Official Community Ratings
             </span>
             <h1 className="text-2xl font-bold text-white mt-0.5">New Drop Polls</h1>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Only mods can post new release polls — vote and discuss below.
+              Only mods can create new release polls — vote and discuss below.
             </p>
           </div>
 
           {profile?.is_admin && (
             <button
               onClick={() => setShowPollForm((v) => !v)}
-              className="rounded-xl bg-indigo-500 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+              className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
             >
               {showPollForm ? "Cancel" : "+ Launch Official Poll"}
             </button>
@@ -243,7 +260,7 @@ export default function MusicPage() {
               placeholder="Album or project title (e.g. New Slayr Album)"
               value={albumTitle}
               onChange={(e) => setAlbumTitle(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
             />
             <input
               type="text"
@@ -251,20 +268,20 @@ export default function MusicPage() {
               placeholder="Artist name"
               value={artistName}
               onChange={(e) => setArtistName(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
             />
             <input
               type="url"
               placeholder="Spotify / SoundCloud / YouTube link (optional embed)"
               value={pollEmbed}
               onChange={(e) => setPollEmbed(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
             />
             {pollErr && <p className="text-xs text-rose-400">{pollErr}</p>}
             <button
               type="submit"
               disabled={creatingPoll}
-              className="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+              className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200"
             >
               {creatingPoll ? "Publishing..." : "Publish Poll"}
             </button>
@@ -273,7 +290,7 @@ export default function MusicPage() {
 
         {polls.length === 0 ? (
           <div className="surface-card p-8 text-center text-xs text-zinc-400">
-            No official release polls live yet. Mods can launch one anytime.
+            No official release polls live yet.
           </div>
         ) : (
           <div className="space-y-4">
@@ -290,10 +307,10 @@ export default function MusicPage() {
               ];
 
               return (
-                <div key={poll.id} className="surface-card p-5 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+                <div key={poll.id} className="surface-card p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <span className="rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                      <span className="rounded-md bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
                         OFFICIAL POLL
                       </span>
                       <h2 className="text-lg font-bold text-white mt-1.5">{poll.title}</h2>
@@ -319,11 +336,11 @@ export default function MusicPage() {
                           key={b.label}
                           onClick={() => castVote(poll.id, b.score)}
                           className={`relative w-full h-[42px] rounded-lg overflow-hidden border text-left px-3.5 flex items-center justify-between transition ${
-                            picked ? "border-indigo-400" : "border-white/[0.07] hover:border-white/20"
-                          } bg-[#16161c]`}
+                            picked ? "border-rose-400/70" : "border-white/[0.07] hover:border-white/20"
+                          } bg-[#0b0b0e]`}
                         >
                           <div
-                            className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500/35 to-sky-400/20 transition-all duration-300"
+                            className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500/25 via-purple-500/20 to-sky-400/15 transition-all duration-300"
                             style={{ width: `${pct}%` }}
                           />
                           <span className="relative z-10 text-xs font-medium text-white">{b.label}</span>
@@ -338,7 +355,7 @@ export default function MusicPage() {
                   <div className="border-t border-white/[0.07] pt-3">
                     <button
                       onClick={() => setOpenCommentsFor(openCommentsFor === poll.id ? null : poll.id)}
-                      className="font-mono text-[11px] text-zinc-400 hover:text-indigo-300 transition"
+                      className="font-mono text-[11px] text-zinc-400 hover:text-white transition"
                     >
                       💬 {pComments.length} comment(s) — {openCommentsFor === poll.id ? "Hide" : "Discuss"}
                     </button>
@@ -346,8 +363,8 @@ export default function MusicPage() {
                     {openCommentsFor === poll.id && (
                       <div className="mt-3 space-y-2.5">
                         {pComments.map((c) => (
-                          <div key={c.id} className="rounded-lg bg-[#16161c] px-3 py-2 text-xs">
-                            <span className="font-semibold text-indigo-300">@{c.username}</span>{" "}
+                          <div key={c.id} className="rounded-lg bg-[#0b0b0e] px-3 py-2 text-xs">
+                            <span className="font-semibold text-sky-400">@{c.username}</span>{" "}
                             <span className="text-zinc-300">{c.content}</span>
                           </div>
                         ))}
@@ -357,11 +374,11 @@ export default function MusicPage() {
                             value={commentText}
                             onChange={(e) => setCommentText(e.target.value)}
                             placeholder="Share your rating thoughts..."
-                            className="flex-1 rounded-lg border border-white/10 bg-[#16161c] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
+                            className="flex-1 rounded-lg border border-white/10 bg-[#0b0b0e] px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none"
                           />
                           <button
                             onClick={() => submitComment(poll.id)}
-                            className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white"
+                            className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black"
                           >
                             Post
                           </button>
@@ -376,9 +393,8 @@ export default function MusicPage() {
         )}
       </section>
 
-      {/* Self-Promo Drops */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.07] pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.08] pb-4">
           <div>
             <h2 className="text-xl font-bold text-white">Self-Promo &amp; Creator Drops</h2>
             <p className="text-xs text-zinc-400 mt-0.5">
@@ -387,7 +403,7 @@ export default function MusicPage() {
           </div>
           <button
             onClick={() => (user ? setShowUpload((v) => !v) : openAuth())}
-            className="rounded-xl border border-white/15 bg-[#21212a] px-4 py-2 text-xs font-semibold text-white hover:border-indigo-400 transition"
+            className="rounded-xl border border-white/15 bg-[#141418] px-4 py-2 text-xs font-semibold text-white hover:border-white/35 transition"
           >
             {showUpload ? "Cancel" : "+ Drop Your Track"}
           </button>
@@ -401,14 +417,14 @@ export default function MusicPage() {
               placeholder="Track title"
               value={trackTitle}
               onChange={(e) => setTrackTitle(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
             />
             <input
               type="text"
               placeholder="Genre / BPM (e.g. Dark Trap • 148 BPM)"
               value={trackTag}
               onChange={(e) => setTrackTag(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
             />
             <textarea
               rows={2}
@@ -416,7 +432,7 @@ export default function MusicPage() {
               placeholder="Liner note: tell listeners the vibe or backstory..."
               value={linerNote}
               onChange={(e) => setLinerNote(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none resize-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none resize-none"
             />
             <div>
               <label className="block text-xs text-zinc-400 mb-1">Upload MP3 / WAV (max 15MB)</label>
@@ -432,7 +448,7 @@ export default function MusicPage() {
               placeholder="Or paste SoundCloud / Spotify / YouTube link"
               value={trackLink}
               onChange={(e) => setTrackLink(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
             />
             <label className="flex items-center gap-2 text-xs text-zinc-300">
               <input
@@ -446,7 +462,7 @@ export default function MusicPage() {
             <button
               type="submit"
               disabled={uploading}
-              className="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+              className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200"
             >
               {uploading ? "Uploading..." : "Publish Track"}
             </button>
@@ -463,6 +479,9 @@ export default function MusicPage() {
               const p = profilesMap[tr.user_id];
               const name = p?.username || tr.username;
               const active = currentTrack?.id === tr.id;
+              const tLikes = likes.filter((l) => l.post_id === tr.id);
+              const likedByMe = Boolean(user && tLikes.some((l) => l.user_id === user.id));
+
               return (
                 <div key={tr.id} className="surface-card p-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
@@ -480,8 +499,8 @@ export default function MusicPage() {
                           }
                           className={`rounded-full h-9 w-9 flex items-center justify-center text-xs font-bold shrink-0 transition ${
                             active
-                              ? "bg-sky-400 text-black"
-                              : "bg-indigo-500 text-white hover:bg-indigo-400"
+                              ? "bg-rose-400 text-black"
+                              : "bg-white text-black hover:bg-zinc-200"
                           }`}
                         >
                           {active && isPlaying ? "❚❚" : "▶"}
@@ -491,18 +510,29 @@ export default function MusicPage() {
                         <p className="truncate text-sm font-bold text-white">{tr.title}</p>
                         <button
                           onClick={() => openMember(tr.user_id)}
-                          className="flex items-center gap-1.5 text-xs text-indigo-300 hover:underline mt-0.5"
+                          className="flex items-center gap-1.5 text-xs text-sky-400 hover:underline mt-0.5"
                         >
                           <Avatar url={p?.avatar_url} name={name} size="sm" />
                           <span>@{name}</span>
                         </button>
                       </div>
                     </div>
-                    {tr.tag && (
-                      <span className="font-mono text-[10px] text-zinc-400 border border-white/10 rounded-md px-2 py-0.5 shrink-0">
-                        {tr.tag}
-                      </span>
-                    )}
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {tr.tag && (
+                        <span className="font-mono text-[10px] text-zinc-400 border border-white/10 rounded-md px-2 py-0.5">
+                          {tr.tag}
+                        </span>
+                      )}
+                      <button
+                        onClick={() => toggleLike(tr.id)}
+                        className={`font-mono text-xs px-2 py-1 rounded ${
+                          likedByMe ? "text-rose-400 bg-rose-500/10" : "text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        {likedByMe ? "♥" : "♡"} {tLikes.length}
+                      </button>
+                    </div>
                   </div>
                   {tr.body && <p className="text-xs text-zinc-300">{tr.body}</p>}
                   <MediaEmbed url={tr.embed_url} />

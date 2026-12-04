@@ -113,13 +113,13 @@ export function ChatWidget() {
   };
 
   return (
-    <div className="surface-card flex flex-col h-[calc(100vh-11rem)] min-h-[500px] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-      <div className="border-b border-white/[0.07] px-4 py-3 flex items-center justify-between bg-[#16161c]">
+    <div className="surface-card flex flex-col h-[calc(100vh-11rem)] min-h-[500px] overflow-hidden">
+      <div className="border-b border-white/[0.08] px-4 py-3 flex items-center justify-between bg-[#0b0b0e]">
         <div className="flex items-center gap-2.5">
-          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="h-2 w-2 rounded-full bg-lime-400 animate-pulse" />
           <span className="text-sm font-bold text-white">Live Community Chat</span>
         </div>
-        <span className="font-mono text-[11px] text-zinc-400">Real-time room</span>
+        <span className="font-mono text-[11px] text-zinc-500">Real-time</span>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
@@ -155,7 +155,7 @@ export function ChatWidget() {
                         type="button"
                         onClick={() => openMember(msg.user_id)}
                         className={`text-xs font-semibold hover:underline ${
-                          isOwn ? "text-sky-300" : "text-indigo-300"
+                          isOwn ? "text-lime-300" : "text-sky-400"
                         }`}
                       >
                         @{displayName}
@@ -180,7 +180,7 @@ export function ChatWidget() {
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={sendMessage} className="border-t border-white/[0.07] p-3 bg-[#16161c] space-y-2">
+      <form onSubmit={sendMessage} className="border-t border-white/[0.08] p-3 bg-[#0b0b0e] space-y-2">
         {chatErr && <p className="text-xs text-rose-400">{chatErr}</p>}
         {user ? (
           <div className="flex items-center gap-2">
@@ -190,12 +190,12 @@ export function ChatWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Message the community..."
-              className="flex-1 rounded-xl border border-white/10 bg-[#21212a] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              className="flex-1 rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="rounded-xl bg-indigo-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-400 transition disabled:opacity-40"
+              className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-40"
             >
               {sending ? "..." : "Send"}
             </button>
@@ -204,7 +204,7 @@ export function ChatWidget() {
           <button
             type="button"
             onClick={openAuth}
-            className="w-full rounded-xl bg-indigo-500 py-2.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+            className="w-full rounded-xl bg-white py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
           >
             Sign in to join the live chat
           </button>

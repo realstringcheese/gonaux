@@ -12,7 +12,7 @@ const OFFICIAL_FOLDERS = [
     artist: "Playboi Carti",
     era: "2018–2019 Sessions",
     notes: "Official gonaux Drive folder — tagged MP3s ready for Spotify Local Files.",
-    driveUrl: "https://drive.google.com/drive/u/7/folders/19QlT5sB6Hqc3j28zJdTV6_UmNb4udBLm",
+    driveUrl: "", // Paste your WLR v1 Google Drive link here
   },
   {
     id: "16-29",
@@ -20,7 +20,7 @@ const OFFICIAL_FOLDERS = [
     artist: "Playboi Carti & Lil Uzi Vert",
     era: "Collaborative Sessions",
     notes: "Official gonaux Drive folder — cleanly tagged tracks for mobile & desktop sync.",
-    driveUrl: "https://drive.google.com/drive/u/7/folders/13Ou6k2IIFLgvjdnXO7tNwMC02XeYU_yy",
+    driveUrl: "", // Paste your 16*29 Google Drive link here
   },
 ];
 
@@ -133,8 +133,8 @@ export default function VaultPage() {
 
   return (
     <div className="space-y-8">
-      <div className="border-b border-white/[0.07] pb-4">
-        <span className="font-mono text-[11px] uppercase tracking-wider text-indigo-400">
+      <div className="border-b border-white/[0.08] pb-4">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-sky-400">
           Leaked &amp; Unreleased Archives
         </span>
         <h1 className="text-2xl font-bold text-white mt-0.5">Music Folders</h1>
@@ -143,19 +143,15 @@ export default function VaultPage() {
         </p>
       </div>
 
-      {/* Official Gonaux Folders */}
       <section className="space-y-3">
         <h2 className="font-mono text-xs uppercase tracking-wider text-zinc-400">
           Official Gonaux Folders
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {OFFICIAL_FOLDERS.map((pack) => (
-            <div
-              key={pack.id}
-              className="surface-card p-5 flex flex-col justify-between gap-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-            >
+            <div key={pack.id} className="surface-card p-5 flex flex-col justify-between gap-5">
               <div className="space-y-1.5">
-                <span className="inline-block rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                <span className="inline-block rounded-md bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
                   OFFICIAL • {pack.era}
                 </span>
                 <h3 className="text-lg font-bold text-white pt-1">{pack.title}</h3>
@@ -168,12 +164,12 @@ export default function VaultPage() {
                   href={pack.driveUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-center rounded-xl bg-indigo-500 py-2.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+                  className="text-center rounded-xl bg-white py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
                 >
                   Open Drive Folder →
                 </a>
               ) : (
-                <span className="text-center rounded-xl border border-white/10 bg-[#16161c] py-2.5 font-mono text-[11px] text-zinc-400">
+                <span className="text-center rounded-xl border border-white/10 bg-[#0b0b0e] py-2.5 font-mono text-[11px] text-zinc-400">
                   Add Drive URL in app/vault/page.tsx
                 </span>
               )}
@@ -182,7 +178,6 @@ export default function VaultPage() {
         </div>
       </section>
 
-      {/* Community Fan Folders */}
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -190,12 +185,12 @@ export default function VaultPage() {
               Community Fan Folders
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Share your own Google Drive / Mega local files folders with the community.
+              Share links to your own Google Drive / Mega local files folders.
             </p>
           </div>
           <button
             onClick={() => (user ? setShowForm((v) => !v) : openAuth())}
-            className="rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 transition shrink-0"
+            className="rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition shrink-0"
           >
             {showForm ? "Cancel" : "+ Share Folder Link"}
           </button>
@@ -211,7 +206,7 @@ export default function VaultPage() {
                 placeholder="Folder name (e.g. Carti V2 Sessions)"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+                className="rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
               />
               <input
                 type="text"
@@ -220,7 +215,7 @@ export default function VaultPage() {
                 placeholder="Artist(s)"
                 value={artist}
                 onChange={(e) => setArtist(e.target.value)}
-                className="rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+                className="rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
               />
             </div>
             <input
@@ -229,7 +224,7 @@ export default function VaultPage() {
               placeholder="Folder link (https://drive.google.com/...)"
               value={folderUrl}
               onChange={(e) => setFolderUrl(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
             />
             <input
               type="text"
@@ -237,13 +232,13 @@ export default function VaultPage() {
               placeholder="Notes (track count, tagged/untagged, quality...)"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
             />
             {formErr && <p className="text-xs text-rose-400">{formErr}</p>}
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+              className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200"
             >
               {submitting ? "Posting..." : "Post Folder"}
             </button>
@@ -266,7 +261,7 @@ export default function VaultPage() {
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-sky-500/15 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                      <span className="rounded-md bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 font-mono text-[10px] text-lime-300">
                         FAN FOLDER
                       </span>
                       <span className="text-xs text-zinc-400 truncate">{f.artist}</span>
@@ -275,7 +270,7 @@ export default function VaultPage() {
                     {f.notes && <p className="text-xs text-zinc-400">{f.notes}</p>}
                     <button
                       onClick={() => openMember(f.user_id)}
-                      className="flex items-center gap-1.5 pt-1 text-xs text-indigo-300 hover:underline"
+                      className="flex items-center gap-1.5 pt-1 text-xs text-sky-400 hover:underline"
                     >
                       <Avatar url={p?.avatar_url} name={name} size="sm" />
                       <span>@{name}</span>
@@ -286,7 +281,7 @@ export default function VaultPage() {
                     href={f.folder_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="shrink-0 rounded-xl border border-white/10 bg-[#16161c] px-4 py-2 text-xs font-semibold text-white hover:border-sky-400/50 transition text-center"
+                    className="shrink-0 rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-2 text-xs font-semibold text-white hover:border-white/30 transition text-center"
                   >
                     Open Folder →
                   </a>
@@ -297,9 +292,8 @@ export default function VaultPage() {
         )}
       </section>
 
-      {/* Spotify Local Files Guide */}
-      <section className="surface-card p-6 space-y-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+      <section className="surface-card p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
           <div>
             <h2 className="text-lg font-bold text-white">Spotify Local Files Guide</h2>
             <p className="text-xs text-zinc-400">Select your device for quick setup steps.</p>
@@ -310,9 +304,7 @@ export default function VaultPage() {
                 key={p}
                 onClick={() => setPlatform(p)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  platform === p
-                    ? "bg-indigo-500 text-white"
-                    : "bg-[#16161c] text-zinc-400 hover:text-white"
+                  platform === p ? "bg-white text-black font-semibold" : "bg-[#0b0b0e] text-zinc-400 hover:text-white"
                 }`}
               >
                 {p === "iphone" ? "iPhone" : p === "desktop" ? "PC / Mac" : "Android"}
@@ -324,7 +316,7 @@ export default function VaultPage() {
         <ol className="space-y-3">
           {GUIDES[platform].map((step, i) => (
             <li key={i} className="flex items-start gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 border border-indigo-400/30 font-mono text-[11px] text-indigo-300">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 border border-white/15 font-mono text-[11px] text-white">
                 {i + 1}
               </span>
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed pt-0.5">{step}</p>
@@ -332,7 +324,7 @@ export default function VaultPage() {
           ))}
         </ol>
 
-        <div className="border-t border-white/[0.07] pt-3 flex items-center justify-between text-xs text-zinc-400">
+        <div className="border-t border-white/[0.08] pt-3 flex items-center justify-between text-xs text-zinc-400">
           <span>Need help syncing?</span>
           <Link href="/chat" className="text-sky-400 hover:underline">
             Ask in Community Chat →
