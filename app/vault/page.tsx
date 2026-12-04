@@ -1,111 +1,318 @@
 "use client";
 
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { supabase } from "../../lib/supabase";
+import { useAuth, Avatar, UserProfile } from "../../components/AuthContext";
 
-const VAULT_PACKS = [
+const OFFICIAL_FOLDERS = [
   {
     id: "wlr-v1",
     title: "Whole Lotta Red [V1]",
     artist: "Playboi Carti",
     era: "2018–2019 Sessions",
-    notes: "Tagged MP3 pack formatted for Spotify Local Files with cover art.",
-    driveUrl: "https://drive.google.com/drive/u/1/folders/19QlT5sB6Hqc3j28zJdTV6_UmNb4udBLm",
+    notes: "Official gonaux Drive folder — tagged MP3s ready for Spotify Local Files.",
+    driveUrl: "https://drive.google.com/drive/u/7/folders/19QlT5sB6Hqc3j28zJdTV6_UmNb4udBLm",
   },
   {
     id: "16-29",
     title: "16*29",
     artist: "Playboi Carti & Lil Uzi Vert",
-    era: "Collaborative Archive",
-    notes: "Cleanly tagged track files ready to import and sync across devices.",
-    driveUrl: "https://drive.google.com/drive/u/1/folders/13Ou6k2IIFLgvjdnXO7tNwMC02XeYU_yy", 
+    era: "Collaborative Sessions",
+    notes: "Official gonaux Drive folder — cleanly tagged tracks for mobile & desktop sync.",
+    driveUrl: "https://drive.google.com/drive/u/7/folders/13Ou6k2IIFLgvjdnXO7tNwMC02XeYU_yy",
   },
 ];
 
 const GUIDES = {
   desktop: [
-    "Download the album folder/ZIP from the Vault above and extract/unzip it to a folder you won’t delete (like Music/Local Files).",
-    "Open the Spotify desktop app on PC or Mac -> click your profile picture -> Settings.",
-    "Scroll down to Your Library and toggle Show Local Files ON.",
-    "Click Add a source and select your unzipped album folder.",
-    "Go to Your Library -> Local Files on the left sidebar and add the songs to a new playlist.",
+    "Download the folder from above and extract/unzip it somewhere permanent (like Music/Local Files).",
+    "Open Spotify Desktop -> click your profile picture -> Settings.",
+    "Scroll to Your Library and toggle Show Local Files ON.",
+    "Click Add a source and pick your unzipped folder.",
+    "Go to Your Library -> Local Files and add the songs into a playlist.",
   ],
   iphone: [
-    "First, add the tracks to a Spotify playlist on your PC or Mac using the Desktop steps (or drop the MP3s into the Spotify folder inside Apple's Files app -> On My iPhone -> Spotify).",
-    "Make sure your iPhone and computer are connected to the exact same Wi-Fi network.",
-    "On iPhone Spotify -> Settings -> Local Files -> toggle Local audio files ON.",
-    "Open the playlist you made on desktop and hit the Download arrow so the songs save offline to your phone.",
+    "Add the songs to a Spotify playlist on PC/Mac first (or drop MP3s into Files app -> On My iPhone -> Spotify).",
+    "Connect your iPhone and computer to the exact same Wi-Fi network.",
+    "On iPhone Spotify -> Settings -> Local Files -> turn Local audio files ON.",
+    "Open the playlist and tap Download so they save offline to your phone.",
   ],
   android: [
-    "Download the album ZIP and extract the MP3 files into your phone's Music folder using your Files app.",
-    "Open Spotify -> tap your profile picture -> Settings and privacy.",
+    "Download the folder and unzip the MP3s into your phone's Music folder.",
+    "Open Spotify -> profile picture -> Settings and privacy.",
     "Scroll to Local Files and toggle Show audio files from this device ON.",
-    "Open Your Library -> Local Files — your songs will appear automatically.",
+    "Your songs will show up under Your Library -> Local Files.",
   ],
 };
 
+interface FanFolder {
+  id: string;
+  user_id: string;
+  username: string;
+  title: string;
+  artist: string;
+  folder_url: string;
+  notes: string | null;
+  created_at: string;
+}
+
 export default function VaultPage() {
+  const { user, profile, openAuth, openMember } = useAuth();
   const [platform, setPlatform] = useState<"desktop" | "iphone" | "android">("desktop");
 
+  const [fanFolders, setFanFolders] = useState<FanFolder[]>([]);
+  const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
+  const [showForm, setShowForm] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [artist, setArtist] = useState("");
+  const [folderUrl, setFolderUrl] = useState("");
+  const [notes, setNotes] = useState("");
+  const [formErr, setFormErr] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadFolders = async () => {
+    const { data } = await supabase
+      .from("fan_folders")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    const list = (data as FanFolder[]) || [];
+    setFanFolders(list);
+
+    const ids = Array.from(new Set(list.map((f) => f.user_id)));
+    if (ids.length > 0) {
+      const { data: profs } = await supabase.from("profiles").select("*").in("id", ids);
+      if (profs) {
+        const map: Record<string, UserProfile> = {};
+        (profs as UserProfile[]).forEach((p) => { map[p.id] = p; });
+        setProfilesMap(map);
+      }
+    }
+  };
+
+  useEffect(() => {
+    loadFolders();
+  }, []);
+
+  const handleSubmitFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return openAuth();
+    setFormErr("");
+
+    const cleanUrl = folderUrl.trim();
+    if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
+      setFormErr("Folder link must start with https:// or http://");
+      return;
+    }
+
+    setSubmitting(true);
+    const { error } = await supabase.from("fan_folders").insert({
+      user_id: user.id,
+      username: profile?.username || "member",
+      title: title.trim(),
+      artist: artist.trim(),
+      folder_url: cleanUrl,
+      notes: notes.trim() || null,
+    });
+
+    if (error) {
+      setFormErr(error.message);
+    } else {
+      setTitle("");
+      setArtist("");
+      setFolderUrl("");
+      setNotes("");
+      setShowForm(false);
+      loadFolders();
+    }
+    setSubmitting(false);
+  };
+
   return (
-    <div className="mx-auto max-w-5xl px-4 sm:px-6 pt-8 space-y-10">
-      <div className="border-b border-[#f2ede4]/10 pb-5">
-        <span className="text-xs text-sky-300 tracking-wide">✦ Archive &amp; Local Files</span>
-        <h1 className="font-editorial text-4xl sm:text-5xl text-[#f2ede4] mt-1">The Vault</h1>
-        <p className="text-sm text-[#9e978e] mt-1">
-          Download the archives and follow the walkthrough below to get them playing inside Spotify.
+    <div className="space-y-8">
+      <div className="border-b border-white/[0.07] pb-4">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-indigo-400">
+          Leaked &amp; Unreleased Archives
+        </span>
+        <h1 className="text-2xl font-bold text-white mt-0.5">Music Folders</h1>
+        <p className="text-xs text-zinc-400 mt-1">
+          Official gonaux local-files packs plus community-shared folders.
         </p>
       </div>
 
-      {/* Album Archive Sleeves */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {VAULT_PACKS.map((pack) => (
-          <div key={pack.id} className="sleeve-card p-6 flex flex-col justify-between gap-6">
-            <div className="space-y-2">
-              <span className="text-[11px] uppercase tracking-widest text-amber-200/80">
-                {pack.era}
-              </span>
-              <h2 className="font-editorial text-3xl text-[#f2ede4]">{pack.title}</h2>
-              <p className="text-xs text-[#9e978e]">{pack.artist}</p>
-              <p className="text-sm text-[#f2ede4]/75 pt-2 leading-relaxed">{pack.notes}</p>
+      {/* Official Gonaux Folders */}
+      <section className="space-y-3">
+        <h2 className="font-mono text-xs uppercase tracking-wider text-zinc-400">
+          Official Gonaux Folders
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {OFFICIAL_FOLDERS.map((pack) => (
+            <div
+              key={pack.id}
+              className="surface-card p-5 flex flex-col justify-between gap-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+            >
+              <div className="space-y-1.5">
+                <span className="inline-block rounded-md bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 font-mono text-[10px] text-indigo-300">
+                  OFFICIAL • {pack.era}
+                </span>
+                <h3 className="text-lg font-bold text-white pt-1">{pack.title}</h3>
+                <p className="text-xs text-zinc-400">{pack.artist}</p>
+                <p className="text-xs text-zinc-300 pt-1 leading-relaxed">{pack.notes}</p>
+              </div>
+
+              {pack.driveUrl ? (
+                <a
+                  href={pack.driveUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-center rounded-xl bg-indigo-500 py-2.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+                >
+                  Open Drive Folder →
+                </a>
+              ) : (
+                <span className="text-center rounded-xl border border-white/10 bg-[#16161c] py-2.5 font-mono text-[11px] text-zinc-400">
+                  Add Drive URL in app/vault/page.tsx
+                </span>
+              )}
             </div>
+          ))}
+        </div>
+      </section>
 
-            {pack.driveUrl ? (
-              <a
-                href={pack.driveUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center rounded-full bg-[#f2ede4] px-5 py-2.5 text-xs font-semibold text-[#0b0a0d] hover:bg-white transition"
-              >
-                Open Google Drive →
-              </a>
-            ) : (
-              <span className="inline-flex items-center justify-center rounded-full border border-[#f2ede4]/15 px-5 py-2.5 text-xs text-[#9e978e]">
-                Add Drive URL in app/vault/page.tsx
-              </span>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* Interactive Spotify Local Files Tutorial */}
-      <section className="sleeve-card p-6 sm:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#f2ede4]/10 pb-5">
+      {/* Community Fan Folders */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-editorial text-3xl text-[#f2ede4]">Spotify Local Files Guide</h2>
-            <p className="text-xs text-[#9e978e] mt-1">
-              Pick your device for step-by-step instructions.
+            <h2 className="font-mono text-xs uppercase tracking-wider text-zinc-400">
+              Community Fan Folders
+            </h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              Share your own Google Drive / Mega local files folders with the community.
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => (user ? setShowForm((v) => !v) : openAuth())}
+            className="rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 transition shrink-0"
+          >
+            {showForm ? "Cancel" : "+ Share Folder Link"}
+          </button>
+        </div>
+
+        {showForm && (
+          <form onSubmit={handleSubmitFolder} className="surface-card p-5 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                maxLength={80}
+                placeholder="Folder name (e.g. Carti V2 Sessions)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              />
+              <input
+                type="text"
+                required
+                maxLength={60}
+                placeholder="Artist(s)"
+                value={artist}
+                onChange={(e) => setArtist(e.target.value)}
+                className="rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+              />
+            </div>
+            <input
+              type="url"
+              required
+              placeholder="Folder link (https://drive.google.com/...)"
+              value={folderUrl}
+              onChange={(e) => setFolderUrl(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-indigo-400 focus:outline-none"
+            />
+            <input
+              type="text"
+              maxLength={140}
+              placeholder="Notes (track count, tagged/untagged, quality...)"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#16161c] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
+            />
+            {formErr && <p className="text-xs text-rose-400">{formErr}</p>}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-indigo-500 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-400"
+            >
+              {submitting ? "Posting..." : "Post Folder"}
+            </button>
+          </form>
+        )}
+
+        {fanFolders.length === 0 ? (
+          <div className="surface-card p-6 text-center text-xs text-zinc-400">
+            No fan folders shared yet. Click &ldquo;+ Share Folder Link&rdquo; to post the first one.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {fanFolders.map((f) => {
+              const p = profilesMap[f.user_id];
+              const name = p?.username || f.username;
+              return (
+                <div
+                  key={f.id}
+                  className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-sky-500/15 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                        FAN FOLDER
+                      </span>
+                      <span className="text-xs text-zinc-400 truncate">{f.artist}</span>
+                    </div>
+                    <h3 className="text-sm font-bold text-white truncate">{f.title}</h3>
+                    {f.notes && <p className="text-xs text-zinc-400">{f.notes}</p>}
+                    <button
+                      onClick={() => openMember(f.user_id)}
+                      className="flex items-center gap-1.5 pt-1 text-xs text-indigo-300 hover:underline"
+                    >
+                      <Avatar url={p?.avatar_url} name={name} size="sm" />
+                      <span>@{name}</span>
+                    </button>
+                  </div>
+
+                  <a
+                    href={f.folder_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 rounded-xl border border-white/10 bg-[#16161c] px-4 py-2 text-xs font-semibold text-white hover:border-sky-400/50 transition text-center"
+                  >
+                    Open Folder →
+                  </a>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Spotify Local Files Guide */}
+      <section className="surface-card p-6 space-y-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+          <div>
+            <h2 className="text-lg font-bold text-white">Spotify Local Files Guide</h2>
+            <p className="text-xs text-zinc-400">Select your device for quick setup steps.</p>
+          </div>
+          <div className="flex gap-1.5">
             {(["desktop", "iphone", "android"] as const).map((p) => (
               <button
                 key={p}
                 onClick={() => setPlatform(p)}
-                className={`rounded-full px-3.5 py-1.5 text-xs capitalize transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   platform === p
-                    ? "bg-[#f2ede4] text-[#0b0a0d] font-semibold"
-                    : "border border-[#f2ede4]/15 text-[#9e978e] hover:text-[#f2ede4]"
+                    ? "bg-indigo-500 text-white"
+                    : "bg-[#16161c] text-zinc-400 hover:text-white"
                 }`}
               >
                 {p === "iphone" ? "iPhone" : p === "desktop" ? "PC / Mac" : "Android"}
@@ -114,21 +321,21 @@ export default function VaultPage() {
           </div>
         </div>
 
-        <ol className="space-y-4">
+        <ol className="space-y-3">
           {GUIDES[platform].map((step, i) => (
-            <li key={i} className="flex items-start gap-4">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#f2ede4]/25 text-xs font-semibold text-[#f2ede4]">
+            <li key={i} className="flex items-start gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 border border-indigo-400/30 font-mono text-[11px] text-indigo-300">
                 {i + 1}
               </span>
-              <p className="text-sm text-[#f2ede4]/90 leading-relaxed pt-1">{step}</p>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed pt-0.5">{step}</p>
             </li>
           ))}
         </ol>
 
-        <div className="border-t border-[#f2ede4]/10 pt-4 flex items-center justify-between text-xs text-[#9e978e]">
-          <span>Stuck on syncing?</span>
-          <Link href="/chat" className="text-sky-300 hover:underline">
-            Ask in #help-desk →
+        <div className="border-t border-white/[0.07] pt-3 flex items-center justify-between text-xs text-zinc-400">
+          <span>Need help syncing?</span>
+          <Link href="/chat" className="text-sky-400 hover:underline">
+            Ask in Community Chat →
           </Link>
         </div>
       </section>
