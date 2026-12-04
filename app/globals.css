@@ -5,52 +5,38 @@
 }
 
 body {
-  background-color: #050507;
-  color: #ffffff;
+  background-color: #111114;
+  color: #f4f4f5;
   font-family: var(--font-sans), system-ui, sans-serif;
   overflow-x: hidden;
-}
-
-.font-display {
-  font-family: var(--font-display), system-ui, sans-serif;
 }
 
 .font-mono {
   font-family: var(--font-mono), monospace;
 }
 
-.sleeve-card {
-  background: rgba(12, 12, 16, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(16px);
+.surface-card {
+  background-color: #24242c;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  transition: transform 175ms ease, border-color 175ms ease, background-color 175ms ease;
 }
 
-.noise-overlay::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-@keyframes slowSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.vinyl-spin {
-  animation: slowSpin 7s linear infinite;
+.surface-card:hover {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #050507;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.5);
 }

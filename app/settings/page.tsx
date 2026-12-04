@@ -20,34 +20,34 @@ export default function SettingsPage() {
       setEditName(profile.username);
       setEditBio(profile.bio || "");
       setEditArtist(profile.fav_artist || "");
+    } else if (user) {
+      setEditName((user.user_metadata?.username as string) || user.email?.split("@")[0] || "");
     }
-  }, [profile]);
+  }, [profile, user]);
 
   if (loading) {
-    return <div className="mx-auto max-w-2xl px-4 pt-12 text-xs text-zinc-400">Loading settings...</div>;
+    return <div className="py-12 text-center font-mono text-xs text-zinc-400">Loading profile...</div>;
   }
 
-  if (!user || !profile) {
+  if (!user) {
     return (
-      <div className="mx-auto max-w-xl px-4 pt-14">
-        <div className="rounded-lg sleeve-card p-8 text-center space-y-4">
-          <h1 className="font-display text-3xl font-extrabold uppercase text-white">Account Settings</h1>
-          <p className="text-sm text-zinc-400">
-            Sign in or create a @username to customize your PFP, bio, and rotation.
-          </p>
-          <button
-            onClick={openAuth}
-            className="rounded-md bg-white px-6 py-2.5 text-xs font-extrabold uppercase tracking-wider text-black hover:bg-cyan-300 transition"
-          >
-            Sign In / Join
-          </button>
-        </div>
+      <div className="surface-card p-8 text-center space-y-4">
+        <h1 className="text-2xl font-bold text-white">Account Settings</h1>
+        <p className="text-sm text-zinc-400">
+          Sign in or create an account to upload a PFP, set your bio, and customize your profile.
+        </p>
+        <button
+          onClick={openAuth}
+          className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-bold text-black hover:bg-amber-400 transition"
+        >
+          Sign In / Join
+        </button>
       </div>
     );
   }
 
   const daysUntilNameChange = (() => {
-    if (!profile.username_updated_at) return 0;
+    if (!profile?.username_updated_at) return 0;
     const elapsed = Date.now() - new Date(profile.username_updated_at).getTime();
     const week = 7 * 24 * 60 * 60 * 1000;
     return elapsed >= week ? 0 : Math.ceil((week - elapsed) / (24 * 60 * 60 * 1000));
@@ -73,8 +73,11 @@ export default function SettingsPage() {
       const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
       const { error: dbErr } = await supabase
         .from("profiles")
-        .update({ avatar_url: urlData.publicUrl })
-        .eq("id", user.id);
+        .upsert({
+          id: user.id,
+          username: (editName || profile?.username || "member").toLowerCase(),
+          avatar_url: urlData.publicUrl,
+        });
       if (dbErr) throw dbErr;
 
       await refreshProfile();
@@ -94,39 +97,41 @@ export default function SettingsPage() {
 
     try {
       const cleanNew = editName.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
-      const changingName = cleanNew !== profile.username.toLowerCase();
-
-      if (changingName) {
-        if (cleanNew.length < 2 || cleanNew.length > 20) {
-          throw new Error("Username must be 2–20 characters.");
-        }
-        if (daysUntilNameChange > 0) {
-          throw new Error(`Username locked for ${daysUntilNameChange} more day(s).`);
-        }
-        const { data: taken } = await supabase
-          .from("profiles")
-          .select("id")
-          .ilike("username", cleanNew)
-          .neq("id", user.id)
-          .maybeSingle();
-
-        if (taken) throw new Error(`@${cleanNew} is already taken.`);
+      if (cleanNew.length < 2 || cleanNew.length > 20) {
+        throw new Error("Username must be 2–20 characters.");
       }
 
-      const updates: Record<string, unknown> = {
+      const currentName = (profile?.username || "").toLowerCase();
+      const changingName = currentName !== "" && cleanNew !== currentName;
+
+      if (changingName && daysUntilNameChange > 0) {
+        throw new Error(`You can change your username again in ${daysUntilNameChange} day(s).`);
+      }
+
+      const { data: taken } = await supabase
+        .from("profiles")
+        .select("id")
+        .ilike("username", cleanNew)
+        .neq("id", user.id)
+        .maybeSingle();
+
+      if (taken) throw new Error(`@${cleanNew} is already taken.`);
+
+      const payload: Record<string, unknown> = {
+        id: user.id,
+        username: cleanNew,
         bio: editBio.trim().slice(0, 160),
         fav_artist: editArtist.trim().slice(0, 50),
       };
-      if (changingName) {
-        updates.username = cleanNew;
-        updates.username_updated_at = new Date().toISOString();
+      if (changingName || !profile?.username_updated_at) {
+        payload.username_updated_at = new Date().toISOString();
       }
 
-      const { error: upErr } = await supabase.from("profiles").update(updates).eq("id", user.id);
+      const { error: upErr } = await supabase.from("profiles").upsert(payload);
       if (upErr) throw upErr;
 
       await refreshProfile();
-      setStatus("Profile saved.");
+      setStatus("Profile saved!");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Save failed.");
     } finally {
@@ -135,44 +140,42 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 sm:px-6 pt-8 space-y-6">
-      <div className="border-b border-white/10 pb-4 flex items-end justify-between">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
         <div>
-          <span className="font-mono text-[11px] uppercase tracking-widest text-cyan-400">
-            ACCOUNT // PROFILE
+          <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400">
+            Account &amp; Profile
           </span>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase text-white mt-1">
-            SETTINGS
-          </h1>
+          <h1 className="text-2xl font-bold text-white mt-0.5">Settings</h1>
         </div>
         <button
           onClick={signOut}
-          className="rounded-md border border-rose-500/40 px-3.5 py-1.5 font-mono text-xs text-rose-300 hover:bg-rose-500/10"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition"
         >
-          SIGN OUT
+          Sign Out
         </button>
       </div>
 
-      <div className="rounded-lg sleeve-card p-6 space-y-6">
+      <div className="surface-card p-6 space-y-6">
         <div className="flex items-center gap-4 border-b border-white/10 pb-5">
-          <Avatar url={profile.avatar_url} name={profile.username} size="lg" />
+          <Avatar url={profile?.avatar_url} name={editName || "user"} size="lg" />
           <div className="space-y-1.5">
-            <label className="inline-block cursor-pointer rounded-md bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-black hover:bg-cyan-300 transition">
+            <label className="inline-block cursor-pointer rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400 transition">
               {uploadingPfp ? "Uploading..." : "Upload PFP"}
               <input type="file" accept="image/*" onChange={handlePfpUpload} className="hidden" />
             </label>
-            <p className="font-mono text-[11px] text-zinc-500">PNG, JPG, or GIF • Max 3MB</p>
+            <p className="font-mono text-[11px] text-zinc-400">PNG, JPG, GIF • Max 3MB</p>
           </div>
         </div>
 
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="font-mono text-[11px] uppercase text-zinc-400">Unique @username</label>
-              <span className="font-mono text-[11px] text-amber-300">
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-medium text-zinc-300">Username</label>
+              <span className="font-mono text-[11px] text-amber-400">
                 {daysUntilNameChange > 0
-                  ? `NEXT CHANGE IN ${daysUntilNameChange}D`
-                  : "7-DAY COOLDOWN READY"}
+                  ? `Next change in ${daysUntilNameChange}d`
+                  : "7-day cooldown ready"}
               </span>
             </div>
             <input
@@ -180,13 +183,13 @@ export default function SettingsPage() {
               value={editName}
               disabled={daysUntilNameChange > 0}
               onChange={(e) => setEditName(e.target.value)}
-              className="w-full rounded-md border border-white/15 bg-black/60 px-3.5 py-2.5 text-sm text-white disabled:opacity-50 focus:border-cyan-400 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white disabled:opacity-50 focus:border-amber-500 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block font-mono text-[11px] uppercase text-zinc-400 mb-1">
-              Current Rotation / Fav Artist
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              Current Rotation / Favorite Artist
             </label>
             <input
               type="text"
@@ -194,31 +197,31 @@ export default function SettingsPage() {
               placeholder="e.g. Playboi Carti, Slayr, WLR v1"
               value={editArtist}
               onChange={(e) => setEditArtist(e.target.value)}
-              className="w-full rounded-md border border-white/15 bg-black/60 px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-rose-400 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-violet-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block font-mono text-[11px] uppercase text-zinc-400 mb-1">Bio</label>
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Bio</label>
             <textarea
               rows={3}
               maxLength={160}
               placeholder="What are you listening to?"
               value={editBio}
               onChange={(e) => setEditBio(e.target.value)}
-              className="w-full rounded-md border border-white/15 bg-black/60 px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none resize-none"
+              className="w-full rounded-xl border border-white/10 bg-[#17171c] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-500 focus:outline-none resize-none"
             />
           </div>
 
-          {error && <p className="text-xs text-rose-300">{error}</p>}
-          {status && <p className="text-xs text-lime-300">{status}</p>}
+          {error && <p className="text-xs text-rose-400">{error}</p>}
+          {status && <p className="text-xs text-emerald-400">{status}</p>}
 
           <button
             type="submit"
             disabled={saving}
-            className="rounded-md bg-white px-6 py-2.5 text-xs font-extrabold uppercase tracking-widest text-black hover:bg-cyan-300 transition"
+            className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-bold text-black hover:bg-amber-400 transition"
           >
-            {saving ? "SAVING..." : "SAVE PROFILE"}
+            {saving ? "Saving..." : "Save Profile"}
           </button>
         </form>
       </div>
