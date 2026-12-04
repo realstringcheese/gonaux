@@ -100,12 +100,12 @@ export function PlayerBar() {
 
   if (!currentTrack) {
     return (
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 hidden sm:flex items-center gap-3 rounded-full glass-card px-4 py-2 text-xs text-zinc-400 shadow-lg">
-        <span className="h-2 w-2 rounded-full prism-line" />
-        <span>Stream ready</span>
-        <span className="text-zinc-600">•</span>
-        <Link href="/music" className="text-zinc-200 hover:text-cyan-300 transition">
-          Drop or play a track →
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 hidden sm:flex items-center gap-3 rounded-full sleeve-card px-4 py-2 text-xs text-[#9e978e] shadow-xl">
+        <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-tr from-sky-400 via-pink-400 to-lime-300" />
+        <span>Listening deck idle</span>
+        <span className="opacity-40">•</span>
+        <Link href="/music" className="text-[#f2ede4] hover:underline">
+          Drop a track in Music →
         </Link>
       </div>
     );
@@ -114,57 +114,46 @@ export function PlayerBar() {
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
   return (
-    <div className="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-3xl z-30 overflow-hidden rounded-2xl glass-card shadow-2xl">
+    <div className="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-2xl z-30 sleeve-card shadow-2xl">
       <div
-        className="h-1 w-full bg-white/10 cursor-pointer"
+        className="h-1 w-full bg-[#f2ede4]/10 cursor-pointer"
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           seek(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
         }}
       >
-        <div className="h-full prism-line transition-all duration-150" style={{ width: `${pct}%` }} />
+        <div
+          className="h-full bg-gradient-to-r from-sky-400 via-pink-400 to-amber-300 transition-all duration-150"
+          style={{ width: `${pct}%` }}
+        />
       </div>
 
       <div className="flex items-center justify-between px-4 py-3 gap-4">
         <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`h-9 w-9 rounded-full border border-[#f2ede4]/25 bg-gradient-to-tr from-sky-400/30 via-pink-500/30 to-lime-300/30 flex items-center justify-center shrink-0 ${
+              isPlaying ? "vinyl-spin" : ""
+            }`}
+          >
+            <div className="h-2.5 w-2.5 rounded-full bg-[#0b0a0d] border border-[#f2ede4]/40" />
+          </div>
+
           <button
             onClick={togglePlay}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-black transition hover:scale-105"
+            className="rounded-full bg-[#f2ede4] px-3.5 py-1.5 text-xs font-semibold text-[#0b0a0d] shrink-0 hover:bg-white transition"
           >
-            {isPlaying ? (
-              <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor">
-                <rect x="2" y="1" width="3.5" height="12" rx="1" />
-                <rect x="8.5" y="1" width="3.5" height="12" rx="1" />
-              </svg>
-            ) : (
-              <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor">
-                <polygon points="3,1 13,7 3,13" />
-              </svg>
-            )}
+            {isPlaying ? "Pause" : "Play"}
           </button>
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">{currentTrack.title}</p>
-            <p className="truncate text-xs text-zinc-400">@{currentTrack.artist}</p>
+            <p className="truncate text-sm font-semibold text-[#f2ede4]">{currentTrack.title}</p>
+            <p className="truncate text-xs text-[#9e978e]">@{currentTrack.artist}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="hidden sm:flex items-end gap-1 h-4">
-            {[45, 90, 60, 100, 50, 80].map((h, i) => (
-              <span
-                key={i}
-                className={`w-[2.5px] rounded-full transition-all ${
-                  isPlaying ? "prism-line animate-pulse" : "bg-zinc-600"
-                }`}
-                style={{ height: isPlaying ? `${h}%` : "25%", animationDelay: `${i * 110}ms` }}
-              />
-            ))}
-          </div>
-          <span className="text-xs text-zinc-400 tabular-nums">
-            {formatTime(progress)} / {formatTime(duration)}
-          </span>
-        </div>
+        <span className="text-xs text-[#9e978e] tabular-nums shrink-0">
+          {formatTime(progress)} / {formatTime(duration)}
+        </span>
       </div>
     </div>
   );

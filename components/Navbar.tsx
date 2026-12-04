@@ -3,11 +3,11 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth } from "./AuthContext";
+import { useAuth, Avatar } from "./AuthContext";
 import { ChatWidget } from "./ChatWidget";
 
 const NAV_LINKS = [
-  { href: "/", label: "Home" },
+  { href: "/", label: "Lounge" },
   { href: "/feed", label: "Feed" },
   { href: "/music", label: "Music & Polls" },
   { href: "/vault", label: "Vault" },
@@ -16,49 +16,34 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const { user, username, openAuth, signOut } = useAuth();
+  const { user, profile, openAuth, openEditor } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#070709]/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 gap-3">
-          {/* Brand + Star Flare */}
+      <header className="sticky top-0 z-40 border-b border-[#f2ede4]/10 bg-[#0b0a0d]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 gap-4">
           <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              className="transition-transform duration-500 group-hover:rotate-45"
-            >
-              <defs>
-                <linearGradient id="starGrad" x1="0" y1="0" x2="24" y2="24">
-                  <stop offset="0%" stopColor="#38bdf8" />
-                  <stop offset="50%" stopColor="#ec4899" />
-                  <stop offset="100%" stopColor="#a3e635" />
-                </linearGradient>
-              </defs>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" className="group-hover:rotate-45 transition-transform duration-500">
               <path
-                d="M12 1L14.5 9.5L23 12L14.5 14.5L12 23L9.5 14.5L1 12L9.5 9.5L12 1Z"
-                fill="url(#starGrad)"
+                d="M12 1L14.2 9.8L23 12L14.2 14.2L12 23L9.8 14.2L1 12L9.8 9.8L12 1Z"
+                fill="#f2ede4"
               />
             </svg>
-            <span className="font-display text-lg font-bold tracking-tight text-white">
-              gonaux
-            </span>
+            <span className="font-editorial text-2xl tracking-tight text-[#f2ede4]">gonaux</span>
           </Link>
 
-          {/* Center Nav */}
-          <nav className="hidden md:flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1">
+          <nav className="hidden md:flex items-center gap-6">
             {NAV_LINKS.map((link) => {
               const active = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`rounded-full px-4 py-1.5 text-xs font-medium transition ${
-                    active ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                  className={`text-xs tracking-wide transition pb-0.5 ${
+                    active
+                      ? "text-[#f2ede4] border-b border-[#f2ede4] font-semibold"
+                      : "text-[#9e978e] hover:text-[#f2ede4]"
                   }`}
                 >
                   {link.label}
@@ -67,32 +52,29 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Right Controls */}
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setDrawerOpen(true)}
-              className="flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-cyan-400/50 transition"
+              className="flex items-center gap-2 rounded-full border border-[#f2ede4]/20 px-3.5 py-1.5 text-xs text-[#f2ede4] hover:border-sky-300/60 transition"
             >
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Live Chat</span>
+              <span className="h-2 w-2 rounded-full bg-lime-300 animate-pulse" />
+              <span>Rooms</span>
             </button>
 
-            {user ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden sm:inline-block rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-cyan-300">
-                  @{username || "user"}
+            {user && profile ? (
+              <button
+                onClick={openEditor}
+                className="flex items-center gap-2 rounded-full border border-[#f2ede4]/15 bg-[#f2ede4]/5 pl-1 pr-3 py-1 hover:border-[#f2ede4]/35 transition"
+              >
+                <Avatar url={profile.avatar_url} name={profile.username} size="sm" />
+                <span className="hidden sm:inline text-xs font-medium text-[#f2ede4]">
+                  @{profile.username}
                 </span>
-                <button
-                  onClick={signOut}
-                  className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-400 hover:text-white transition"
-                >
-                  Out
-                </button>
-              </div>
+              </button>
             ) : (
               <button
                 onClick={openAuth}
-                className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black hover:opacity-90 transition"
+                className="rounded-full bg-[#f2ede4] px-4 py-1.5 text-xs font-semibold text-[#0b0a0d] hover:bg-white transition"
               >
                 Join
               </button>
@@ -100,37 +82,29 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Mobile Nav */}
-        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 pb-2.5">
-          {NAV_LINKS.map((link) => {
-            const active = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-medium ${
-                  active ? "bg-white text-black" : "bg-white/5 text-zinc-400"
-                }`}
-              >
-                {link.label}
-              </Link>
-            );
-          })}
+        <div className="flex md:hidden items-center gap-4 overflow-x-auto px-4 pb-2.5 border-t border-[#f2ede4]/5 pt-2">
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={`shrink-0 text-xs ${
+                pathname === link.href ? "text-[#f2ede4] font-semibold underline" : "text-[#9e978e]"
+              }`}
+            >
+              {link.label}
+            </Link>
+          ))}
         </div>
       </header>
 
-      {/* Slide-Over Live Chat Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
-          <div className="relative h-full w-full max-w-md border-l border-white/10 bg-[#09090d] p-4 flex flex-col gap-3">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm">
+          <div className="h-full w-full max-w-md border-l border-[#f2ede4]/15 bg-[#0b0a0d] p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="font-display text-sm font-bold text-white">Live Rooms</span>
-              </div>
+              <span className="font-editorial text-xl text-[#f2ede4]">Live Rooms</span>
               <button
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-zinc-400 hover:text-white"
+                className="rounded-full border border-[#f2ede4]/20 px-3 py-1 text-xs text-[#9e978e] hover:text-[#f2ede4]"
               >
                 Close
               </button>

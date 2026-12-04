@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { useAuth } from "./AuthContext";
+import { useAuth, Avatar, UserProfile } from "./AuthContext";
 
 interface Message {
   id: string;
@@ -14,20 +14,34 @@ interface Message {
 }
 
 const CHANNELS = [
-  { id: "general", label: "general", desc: "Music, underground drops & everything else" },
-  { id: "leaks-talk", label: "leaks-talk", desc: "Snippets, eras & local files talk" },
-  { id: "self-promo", label: "self-promo", desc: "Beats, mixes & feedback" },
+  { id: "general", label: "general", desc: "Chill talk, Carti & underground music" },
+  { id: "leaks-talk", label: "leaks-talk", desc: "Snippets, eras & tracklist debates" },
+  { id: "self-promo", label: "self-promo", desc: "Share your beats & mixes" },
   { id: "help", label: "help-desk", desc: "Spotify Local Files troubleshooting" },
 ];
 
 export function ChatWidget({ compact = false }: { compact?: boolean }) {
-  const { user, username, openAuth } = useAuth();
+  const { user, profile, openAuth, openMember } = useAuth();
   const [channel, setChannel] = useState("general");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const loadProfilesFor = async (userIds: string[]) => {
+    const missing = Array.from(new Set(userIds)).filter((id) => !profilesMap[id]);
+    if (missing.length === 0) return;
+    const { data } = await supabase.from("profiles").select("*").in("id", missing);
+    if (data) {
+      setProfilesMap((prev) => {
+        const next = { ...prev };
+        (data as UserProfile[]).forEach((p) => { next[p.id] = p; });
+        return next;
+      });
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -40,30 +54,28 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
       .order("created_at", { ascending: true })
       .limit(80)
       .then(({ data }) => {
-        if (active) {
-          setMessages((data as Message[]) || []);
-          setLoading(false);
-        }
+        if (!active) return;
+        const list = (data as Message[]) || [];
+        setMessages(list);
+        setLoading(false);
+        loadProfilesFor(list.map((m) => m.user_id));
       });
 
     const sub = supabase
-      .channel(`room-${channel}`)
+      .channel(`lounge-${channel}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `channel=eq.${channel}` },
         (payload) => {
           const nextMsg = payload.new as Message;
           setMessages((prev) => (prev.some((m) => m.id === nextMsg.id) ? prev : [...prev, nextMsg]));
+          loadProfilesFor([nextMsg.user_id]);
         }
       )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "messages" },
-        (payload) => {
-          const deletedId = (payload.old as { id?: string })?.id;
-          if (deletedId) setMessages((prev) => prev.filter((m) => m.id !== deletedId));
-        }
-      )
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (payload) => {
+        const deletedId = (payload.old as { id?: string })?.id;
+        if (deletedId) setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+      })
       .subscribe();
 
     return () => {
@@ -90,81 +102,92 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
     await supabase.from("messages").insert({
       channel,
       user_id: user.id,
-      username: username || "listener",
+      username: profile?.username || "listener",
       content: text,
     });
     setSending(false);
-  };
-
-  const deleteMessage = async (id: string) => {
-    await supabase.from("messages").delete().eq("id", id);
   };
 
   const activeChannel = CHANNELS.find((c) => c.id === channel)!;
 
   return (
     <div
-      className={`flex flex-col overflow-hidden rounded-2xl glass-card ${
+      className={`flex flex-col sleeve-card overflow-hidden ${
         compact ? "h-full" : "h-[calc(100vh-11rem)] min-h-[520px]"
       }`}
     >
-      {/* Channel Tabs */}
-      <div className="border-b border-white/10 p-3 flex flex-col gap-2 bg-black/25">
+      <div className="border-b border-[#f2ede4]/10 p-3 space-y-1.5 bg-black/20">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          {CHANNELS.map((c) => {
-            const active = c.id === channel;
-            return (
-              <button
-                key={c.id}
-                onClick={() => setChannel(c.id)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? "bg-white text-black shadow"
-                    : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                # {c.label}
-              </button>
-            );
-          })}
+          {CHANNELS.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setChannel(c.id)}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+                c.id === channel
+                  ? "bg-[#f2ede4] text-[#0b0a0d]"
+                  : "border border-[#f2ede4]/15 text-[#9e978e] hover:text-[#f2ede4]"
+              }`}
+            >
+              #{c.label}
+            </button>
+          ))}
         </div>
-        {!compact && <p className="text-xs text-zinc-400 px-1">{activeChannel.desc}</p>}
+        {!compact && <p className="text-xs text-[#9e978e] px-1">{activeChannel.desc}</p>}
       </div>
 
-      {/* Message List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
         {loading ? (
-          <p className="text-xs text-zinc-500 text-center py-8">Connecting to #{channel}...</p>
+          <p className="text-xs text-[#9e978e] text-center py-8">Tuning into #{channel}...</p>
         ) : messages.length === 0 ? (
-          <div className="text-center py-12 space-y-2">
-            <p className="text-sm font-medium text-zinc-300">#{channel} is quiet right now</p>
-            <p className="text-xs text-zinc-500">Be the first one to say something.</p>
+          <div className="text-center py-10 space-y-1">
+            <p className="font-editorial text-xl text-[#f2ede4]">Quiet in #{channel}</p>
+            <p className="text-xs text-[#9e978e]">Start the conversation below.</p>
           </div>
         ) : (
           messages.map((msg) => {
+            const p = profilesMap[msg.user_id];
+            const displayName = p?.username || msg.username;
             const isOwn = user?.id === msg.user_id;
             const time = new Date(msg.created_at).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
             });
+
             return (
-              <div key={msg.id} className="group flex items-start justify-between gap-2 rounded-xl px-2.5 py-1.5 hover:bg-white/[0.03] transition">
-                <div className="min-w-0">
-                  <div className="flex items-baseline gap-2">
-                    <span className={`text-xs font-semibold ${isOwn ? "prism-text" : "text-cyan-300"}`}>
-                      @{msg.username}
-                    </span>
-                    <span className="text-[10px] text-zinc-600">{time}</span>
+              <div
+                key={msg.id}
+                className="group flex items-start justify-between gap-2.5 hover:bg-[#f2ede4]/[0.03] px-2 py-1.5 transition"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => openMember(msg.user_id)}
+                    className="mt-0.5 hover:opacity-80 transition"
+                  >
+                    <Avatar url={p?.avatar_url} name={displayName} size="sm" />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openMember(msg.user_id)}
+                        className={`text-xs font-semibold hover:underline ${
+                          isOwn ? "text-amber-200" : "text-sky-300"
+                        }`}
+                      >
+                        @{displayName}
+                      </button>
+                      <span className="text-[10px] text-[#9e978e]/70">{time}</span>
+                    </div>
+                    <p className="text-sm text-[#f2ede4]/90 break-words leading-relaxed">
+                      {msg.content}
+                    </p>
                   </div>
-                  <p className="text-sm text-zinc-200 break-words leading-relaxed mt-0.5">
-                    {msg.content}
-                  </p>
                 </div>
                 {isOwn && (
                   <button
-                    onClick={() => deleteMessage(msg.id)}
-                    title="Delete"
-                    className="opacity-0 group-hover:opacity-100 text-xs text-zinc-500 hover:text-rose-400 transition px-1"
+                    onClick={() => supabase.from("messages").delete().eq("id", msg.id)}
+                    className="opacity-0 group-hover:opacity-100 text-xs text-[#9e978e] hover:text-rose-300 px-1"
                   >
                     ✕
                   </button>
@@ -176,8 +199,7 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
-      <form onSubmit={sendMessage} className="border-t border-white/10 p-3 bg-black/30">
+      <form onSubmit={sendMessage} className="border-t border-[#f2ede4]/10 p-3 bg-black/25">
         {user ? (
           <div className="flex items-center gap-2">
             <input
@@ -185,13 +207,13 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
               maxLength={500}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Message #${channel}...`}
-              className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-cyan-400/50 focus:outline-none"
+              placeholder={`Say something in #${channel}...`}
+              className="flex-1 border border-[#f2ede4]/15 bg-black/40 px-3.5 py-2 text-sm text-[#f2ede4] placeholder-zinc-600 focus:border-sky-300/50 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!input.trim() || sending}
-              className="rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:opacity-90 disabled:opacity-40"
+              className="rounded-full bg-[#f2ede4] px-4 py-2 text-xs font-semibold text-[#0b0a0d] hover:bg-white transition disabled:opacity-40"
             >
               Send
             </button>
@@ -200,9 +222,9 @@ export function ChatWidget({ compact = false }: { compact?: boolean }) {
           <button
             type="button"
             onClick={openAuth}
-            className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/10 transition"
+            className="w-full rounded-full border border-[#f2ede4]/20 py-2 text-xs font-medium text-[#f2ede4] hover:bg-[#f2ede4]/10 transition"
           >
-            Sign in with a @username to chat in #{channel}
+            Claim a @name to chat in #{channel}
           </button>
         )}
       </form>
