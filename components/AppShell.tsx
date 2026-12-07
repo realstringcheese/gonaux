@@ -220,3 +220,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!user && (
               <button
                 onClick={openAuth}
+                className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
+        </header>
+
+        {profile?.is_banned && (
+          <div className="bg-rose-500/15 border-b border-rose-500/30 px-4 py-2 text-center text-xs text-rose-200">
+            Your account is currently suspended by a moderator. Posting and chat are disabled.
+          </div>
+        )}
+
+        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-28">
+          <div className="mx-auto max-w-[760px]">{children}</div>
+        </main>
+      </div>
+
+      {mobileMenu && (
+        <div className="fixed inset-0 z-50 flex md:hidden bg-black/75 backdrop-blur-sm">
+          <div className="w-64 h-full">{SidebarContent}</div>
+          <div className="flex-1" onClick={() => setMobileMenu(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
