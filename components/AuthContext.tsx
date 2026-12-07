@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
@@ -8,9 +9,14 @@ export interface UserProfile {
   id: string;
   username: string;
   avatar_url: string | null;
+  banner_url: string | null;
   bio: string | null;
   fav_artist: string | null;
   username_updated_at: string | null;
+  profile_theme?: string | null;
+  profile_layout?: string | null;
+  name_color?: string | null;
+  show_follows?: boolean | null;
   is_admin?: boolean;
   is_banned?: boolean;
 }
@@ -21,8 +27,10 @@ interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
+  siteTheme: "dark" | "light";
+  toggleSiteTheme: () => void;
   openAuth: () => void;
-  openMember: (userId: string) => void;
+  openMember: (userId: string, knownUsername?: string) => void;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -45,7 +53,7 @@ export function Avatar({
   size?: "sm" | "md" | "lg";
 }) {
   const dims =
-    size === "sm" ? "h-8 w-8 text-xs" : size === "lg" ? "h-16 w-16 text-xl" : "h-9 w-9 text-xs";
+    size === "sm" ? "h-8 w-8 text-xs" : size === "lg" ? "h-20 w-20 text-2xl" : "h-9 w-9 text-xs";
   const initial = (name || "?").charAt(0).toUpperCase();
 
   if (url) {
@@ -53,16 +61,37 @@ export function Avatar({
       <img
         src={url}
         alt={name || "avatar"}
-        className={`${dims} shrink-0 rounded-full object-cover border border-white/15`}
+        className={`${dims} shrink-0 rounded-full object-cover border border-white/20`}
       />
     );
   }
   return (
     <div
-      className={`${dims} shrink-0 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-semibold text-zinc-100`}
+      className={`${dims} shrink-0 rounded-full bg-zinc-800 border border-white/20 flex items-center justify-center font-semibold text-zinc-100`}
     >
       {initial}
     </div>
+  );
+}
+
+export function UsernameTag({
+  username,
+  isAdmin,
+  nameColor,
+  className = "text-xs font-semibold",
+}: {
+  username: string;
+  isAdmin?: boolean;
+  nameColor?: string | null;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`${className} ${isAdmin ? "rainbow-admin font-bold" : ""}`}
+      style={!isAdmin ? { color: nameColor || "#38bdf8" } : undefined}
+    >
+      @{username}
+    </span>
   );
 }
 
@@ -74,23 +103,25 @@ function buildFallbackProfile(u: User): UserProfile {
     id: u.id,
     username: clean,
     avatar_url: null,
+    banner_url: null,
     bio: "",
     fav_artist: "",
     username_updated_at: null,
+    profile_theme: "obsidian",
+    profile_layout: "rounded",
+    name_color: "#38bdf8",
+    show_follows: true,
   };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [siteTheme, setSiteTheme] = useState<"dark" | "light">("dark");
 
   const [authOpen, setAuthOpen] = useState(false);
-  const [memberProfile, setMemberProfile] = useState<UserProfile | null>(null);
-  const [followersCount, setFollowersCount] = useState(0);
-  const [followingCount, setFollowingCount] = useState(0);
-  const [isFollowing, setIsFollowing] = useState(false);
-
   const [mode, setMode] = useState<"signin" | "signup">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -98,6 +129,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState("");
   const [authInfo, setAuthInfo] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("gonaux-theme");
+    if (saved === "light") {
+      setSiteTheme("light");
+      document.documentElement.classList.add("theme-light");
+    }
+  }, []);
+
+  const toggleSiteTheme = () => {
+    setSiteTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      localStorage.setItem("gonaux-theme", next);
+      document.documentElement.classList.toggle("theme-light", next === "light");
+      return next;
+    });
+  };
 
   const syncProfile = async (u: User | null) => {
     if (!u) {
@@ -157,62 +205,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthOpen(true);
   };
 
-  const openMember = async (userId: string) => {
-    const [{ data: p }, { count: fers }, { count: fing }, { data: rel }] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
-      supabase.from("follows").select("*", { count: "exact", head: true }).eq("following_id", userId),
-      supabase.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", userId),
-      user
-        ? supabase
-            .from("follows")
-            .select("follower_id")
-            .eq("follower_id", user.id)
-            .eq("following_id", userId)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]);
-
-    if (p) {
-      setMemberProfile(p as UserProfile);
-      setFollowersCount(fers || 0);
-      setFollowingCount(fing || 0);
-      setIsFollowing(Boolean(rel));
+  const openMember = async (userId: string, knownUsername?: string) => {
+    if (knownUsername) {
+      router.push(`/u/${encodeURIComponent(knownUsername)}`);
+      return;
     }
-  };
-
-  const toggleFollow = async () => {
-    if (!user) return openAuth();
-    if (!memberProfile || memberProfile.id === user.id) return;
-
-    if (isFollowing) {
-      setIsFollowing(false);
-      setFollowersCount((c) => Math.max(0, c - 1));
-      await supabase
-        .from("follows")
-        .delete()
-        .eq("follower_id", user.id)
-        .eq("following_id", memberProfile.id);
-    } else {
-      setIsFollowing(true);
-      setFollowersCount((c) => c + 1);
-      await supabase
-        .from("follows")
-        .insert({ follower_id: user.id, following_id: memberProfile.id });
+    const { data } = await supabase.from("profiles").select("username").eq("id", userId).maybeSingle();
+    if (data?.username) {
+      router.push(`/u/${encodeURIComponent(data.username)}`);
     }
-  };
-
-  const toggleBanMember = async () => {
-    if (!profile?.is_admin || !memberProfile || memberProfile.id === user?.id) return;
-    const nextBanned = !memberProfile.is_banned;
-    await supabase.from("profiles").update({ is_banned: nextBanned }).eq("id", memberProfile.id);
-    setMemberProfile({ ...memberProfile, is_banned: nextBanned });
-  };
-
-  const toggleModMember = async () => {
-    if (!profile?.is_admin || !memberProfile || memberProfile.id === user?.id) return;
-    const nextAdmin = !memberProfile.is_admin;
-    await supabase.from("profiles").update({ is_admin: nextAdmin }).eq("id", memberProfile.id);
-    setMemberProfile({ ...memberProfile, is_admin: nextAdmin });
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -285,6 +286,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         loading,
+        siteTheme,
+        toggleSiteTheme,
         openAuth,
         openMember,
         signOut: async () => {
@@ -400,90 +403,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 {submitting ? "Connecting..." : mode === "signup" ? "Create Account" : "Sign In"}
               </button>
             </form>
-          </div>
-        </div>
-      )}
-
-      {memberProfile && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-          onClick={() => setMemberProfile(null)}
-        >
-          <div
-            className="w-full max-w-sm bg-[#141418] border border-white/12 rounded-2xl p-6 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3.5">
-                <Avatar url={memberProfile.avatar_url} name={memberProfile.username} size="lg" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold text-white">@{memberProfile.username}</h3>
-                    {memberProfile.is_admin && (
-                      <span className="rounded bg-rose-500/20 border border-rose-400/30 px-1.5 py-0.5 font-mono text-[9px] text-rose-300">
-                        ADMIN
-                      </span>
-                    )}
-                    {memberProfile.is_banned && (
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-rose-400">
-                        BANNED
-                      </span>
-                    )}
-                  </div>
-                  {memberProfile.fav_artist && (
-                    <p className="font-mono text-[11px] text-sky-400 mt-0.5">
-                      {memberProfile.fav_artist}
-                    </p>
-                  )}
-                  <p className="font-mono text-[11px] text-zinc-400 mt-1">
-                    {followersCount} followers • {followingCount} following
-                  </p>
-                </div>
-              </div>
-              <button onClick={() => setMemberProfile(null)} className="text-xs text-zinc-400 hover:text-white">
-                ✕
-              </button>
-            </div>
-
-            <p className="text-sm text-zinc-300 leading-relaxed border-t border-white/10 pt-3">
-              {memberProfile.bio || "No bio yet."}
-            </p>
-
-            {user?.id !== memberProfile.id && (
-              <div className="space-y-2">
-                <button
-                  onClick={toggleFollow}
-                  className={`w-full rounded-xl py-2 text-xs font-semibold transition ${
-                    isFollowing
-                      ? "border border-white/15 bg-white/5 text-zinc-200 hover:border-rose-400/50"
-                      : "bg-white text-black hover:bg-zinc-200"
-                  }`}
-                >
-                  {isFollowing ? "Following" : "Follow"}
-                </button>
-
-                {profile?.is_admin && (
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
-                    <button
-                      onClick={toggleBanMember}
-                      className={`rounded-xl py-2 text-[11px] font-semibold border transition ${
-                        memberProfile.is_banned
-                          ? "border-lime-400/30 text-lime-300 bg-lime-400/10"
-                          : "border-rose-500/30 text-rose-300 bg-rose-500/10 hover:bg-rose-500/20"
-                      }`}
-                    >
-                      {memberProfile.is_banned ? "Unban User" : "Ban User"}
-                    </button>
-                    <button
-                      onClick={toggleModMember}
-                      className="rounded-xl py-2 text-[11px] font-semibold border border-sky-400/30 text-sky-300 bg-sky-400/10 hover:bg-sky-400/20 transition"
-                    >
-                      {memberProfile.is_admin ? "Remove Admin" : "Make Admin"}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       )}

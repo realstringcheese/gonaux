@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth, Avatar } from "./AuthContext";
+import { useAuth, Avatar, UsernameTag } from "./AuthContext";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 
@@ -74,7 +74,7 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, profile, openAuth } = useAuth();
+  const { user, profile, siteTheme, toggleSiteTheme, openAuth } = useAuth();
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const primaryTabs = [
@@ -93,6 +93,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/feed?filter=poll", label: "Drop Polls" },
     { href: "/feed?filter=discussion", label: "Music Recs" },
   ];
+
+  const myProfileUrl = profile?.username ? `/u/${encodeURIComponent(profile.username)}` : "/settings";
 
   const SidebarContent = (
     <div className="flex h-full flex-col justify-between bg-[#0b0b0e] border-r border-white/[0.07] select-none">
@@ -153,27 +155,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
+      {/* Clicking Profile -> Opens YOUR Profile Page; Gear -> Opens Settings */}
       <div className="border-t border-white/[0.07] bg-[#08080a] p-3">
         {user ? (
           <div className="flex items-center justify-between gap-2">
             <Link
-              href="/settings"
+              href={myProfileUrl}
               onClick={() => setMobileMenu(false)}
               className="flex items-center gap-2.5 min-w-0 hover:opacity-90"
             >
               <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="sm" />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <p className="truncate text-xs font-semibold text-white">
-                    @{profile?.username || "member"}
-                  </p>
+                  <UsernameTag
+                    username={profile?.username || "member"}
+                    isAdmin={profile?.is_admin}
+                    nameColor={profile?.name_color}
+                    className="truncate text-xs font-semibold"
+                  />
                   {profile?.is_admin && (
                     <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
                       ADMIN
                     </span>
                   )}
                 </div>
-                <p className="font-mono text-[10px] text-lime-400">Online</p>
+                <p className="font-mono text-[10px] text-zinc-400">View profile</p>
               </div>
             </Link>
             <Link
@@ -216,7 +222,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              onClick={toggleSiteTheme}
+              aria-label="Toggle Dark or Light mode"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#16161b] text-zinc-300 hover:text-white hover:border-white/25 transition"
+            >
+              {siteTheme === "dark" ? (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+
             <NotificationBell />
+
             {!user && (
               <button
                 onClick={openAuth}
@@ -235,7 +259,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-28">
-          <div className="mx-auto max-w-[760px]">{children}</div>
+          <div className="mx-auto max-w-[780px]">{children}</div>
         </main>
       </div>
 

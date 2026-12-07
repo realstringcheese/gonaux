@@ -1,0 +1,544 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { supabase } from "../../../lib/supabase";
+import { useAuth, Avatar, UsernameTag, UserProfile } from "../../../components/AuthContext";
+import { usePlayer } from "../../../components/MusicPlayer";
+import { MediaEmbed } from "../../../components/MediaEmbed";
+
+interface ProfilePost {
+  id: string;
+  type: "music" | "question" | "discussion";
+  user_id: string;
+  username: string;
+  title: string;
+  body: string | null;
+  audio_url: string | null;
+  embed_url: string | null;
+  tag: string | null;
+  is_public?: boolean;
+  created_at: string;
+}
+
+interface FanFolder {
+  id: string;
+  title: string;
+  artist: string;
+  folder_url: string;
+  notes: string | null;
+}
+
+const THEME_STYLES: Record<string, { banner: string; border: string; glow: string }> = {
+  obsidian: { banner: "from-zinc-800 via-[#141418] to-[#09090b]", border: "border-white/10", glow: "bg-white/5" },
+  crimson: { banner: "from-rose-900/80 via-[#1a0d12] to-[#09090b]", border: "border-rose-500/30", glow: "bg-rose-500/15" },
+  frost: { banner: "from-sky-900/80 via-[#0d1822] to-[#09090b]", border: "border-sky-400/30", glow: "bg-sky-400/15" },
+  acid: { banner: "from-lime-900/70 via-[#111a0d] to-[#09090b]", border: "border-lime-400/30", glow: "bg-lime-400/15" },
+  violet: { banner: "from-purple-900/80 via-[#160e24] to-[#09090b]", border: "border-purple-400/30", glow: "bg-purple-500/15" },
+};
+
+export default function UserProfilePage() {
+  const params = useParams();
+  const rawParam = Array.isArray(params?.username) ? params.username[0] : params?.username;
+  const handle = decodeURIComponent(rawParam || "").toLowerCase();
+
+  const { user, profile: viewerProfile, openAuth } = useAuth();
+  const { currentTrack, isPlaying, playTrack } = usePlayer();
+
+  const [target, setTarget] = useState<UserProfile | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [posts, setPosts] = useState<ProfilePost[]>([]);
+  const [folders, setFolders] = useState<FanFolder[]>([]);
+  const [followersCount, setFollowersCount] = useState(0);
+  const [followingCount, setFollowingCount] = useState(0);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const [tab, setTab] = useState<"all" | "music" | "posts" | "folders">("all");
+  const [followModal, setFollowModal] = useState<"followers" | "following" | null>(null);
+  const [followUsers, setFollowUsers] = useState<UserProfile[]>([]);
+
+  // Owner quick-composer
+  const [showCompose, setShowCompose] = useState(false);
+  const [postTitle, setPostTitle] = useState("");
+  const [postBody, setPostBody] = useState("");
+  const [postEmbed, setPostEmbed] = useState("");
+  const [postPublic, setPostPublic] = useState(true);
+  const [posting, setPosting] = useState(false);
+
+  const loadProfileData = async () => {
+    setLoading(true);
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("*")
+      .ilike("username", handle)
+      .maybeSingle();
+
+    if (!prof) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
+
+    const p = prof as UserProfile;
+    setTarget(p);
+
+    const [{ data: postsData }, { data: foldersData }, { count: fers }, { count: fing }, { data: rel }] =
+      await Promise.all([
+        supabase.from("feed_posts").select("*").eq("user_id", p.id).order("created_at", { ascending: false }),
+        supabase.from("fan_folders").select("*").eq("user_id", p.id).order("created_at", { ascending: false }),
+        supabase.from("follows").select("*", { count: "exact", head: true }).eq("following_id", p.id),
+        supabase.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", p.id),
+        user
+          ? supabase.from("follows").select("follower_id").eq("follower_id", user.id).eq("following_id", p.id).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+    setPosts((postsData as ProfilePost[]) || []);
+    setFolders((foldersData as FanFolder[]) || []);
+    setFollowersCount(fers || 0);
+    setFollowingCount(fing || 0);
+    setIsFollowing(Boolean(rel));
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    if (handle) loadProfileData();
+  }, [handle, user?.id]);
+
+  if (loading) {
+    return <div className="py-16 text-center font-mono text-xs text-zinc-400">Loading profile...</div>;
+  }
+
+  if (notFound || !target) {
+    return (
+      <div className="surface-card p-10 text-center space-y-3">
+        <h1 className="text-xl font-bold text-white">User not found</h1>
+        <p className="text-xs text-zinc-400">No account exists for @{handle}.</p>
+        <Link href="/feed" className="inline-block text-xs text-sky-400 hover:underline">
+          Back to Feed →
+        </Link>
+      </div>
+    );
+  }
+
+  const isOwner = user?.id === target.id;
+  const isMod = Boolean(viewerProfile?.is_admin);
+  const theme = THEME_STYLES[target.profile_theme || "obsidian"] || THEME_STYLES.obsidian;
+  const cardRadius =
+    target.profile_layout === "sharp"
+      ? "rounded-none"
+      : target.profile_layout === "glass"
+      ? "rounded-2xl backdrop-blur-xl bg-white/[0.03]"
+      : "rounded-2xl";
+
+  const toggleFollow = async () => {
+    if (!user) return openAuth();
+    if (isOwner) return;
+    if (isFollowing) {
+      setIsFollowing(false);
+      setFollowersCount((c) => Math.max(0, c - 1));
+      await supabase.from("follows").delete().eq("follower_id", user.id).eq("following_id", target.id);
+    } else {
+      setIsFollowing(true);
+      setFollowersCount((c) => c + 1);
+      await supabase.from("follows").insert({ follower_id: user.id, following_id: target.id });
+    }
+  };
+
+  const openFollowList = async (kind: "followers" | "following") => {
+    setFollowModal(kind);
+    if (target.show_follows === false && !isOwner && !isMod) {
+      setFollowUsers([]);
+      return;
+    }
+
+    const col = kind === "followers" ? "follower_id" : "following_id";
+    const filterCol = kind === "followers" ? "following_id" : "follower_id";
+    const { data: rows } = await supabase.from("follows").select(col).eq(filterCol, target.id);
+    const ids = (rows || []).map((r: Record<string, string>) => r[col]);
+    if (ids.length === 0) {
+      setFollowUsers([]);
+      return;
+    }
+    const { data: profs } = await supabase.from("profiles").select("*").in("id", ids);
+    setFollowUsers((profs as UserProfile[]) || []);
+  };
+
+  const togglePrivacySetting = async () => {
+    if (!isOwner) return;
+    const nextVal = target.show_follows === false;
+    setTarget({ ...target, show_follows: nextVal });
+    await supabase.from("profiles").update({ show_follows: nextVal }).eq("id", target.id);
+  };
+
+  const togglePostVisibility = async (post: ProfilePost) => {
+    if (!isOwner) return;
+    const nextPub = post.is_public === false;
+    setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, is_public: nextPub } : p)));
+    await supabase.from("feed_posts").update({ is_public: nextPub }).eq("id", post.id);
+  };
+
+  const deletePost = async (postId: string) => {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    await supabase.from("feed_posts").delete().eq("id", postId);
+  };
+
+  const deleteFolder = async (folderId: string) => {
+    setFolders((prev) => prev.filter((f) => f.id !== folderId));
+    await supabase.from("fan_folders").delete().eq("id", folderId);
+  };
+
+  const createProfilePost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner || !postTitle.trim() || posting) return;
+    setPosting(true);
+    const { data } = await supabase
+      .from("feed_posts")
+      .insert({
+        type: "discussion",
+        user_id: target.id,
+        username: target.username,
+        title: postTitle.trim(),
+        body: postBody.trim() || null,
+        embed_url: postEmbed.trim() || null,
+        is_public: postPublic,
+      })
+      .select()
+      .single();
+    if (data) setPosts((prev) => [data as ProfilePost, ...prev]);
+    setPostTitle("");
+    setPostBody("");
+    setPostEmbed("");
+    setShowCompose(false);
+    setPosting(false);
+  };
+
+  const visiblePosts = posts.filter((p) => {
+    if (p.is_public === false && !isOwner && !isMod) return false;
+    if (tab === "music") return p.type === "music";
+    if (tab === "posts") return p.type !== "music";
+    return true;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Banner + Profile Header Card */}
+      <div className={`overflow-hidden border ${theme.border} bg-[#141418] ${cardRadius} relative`}>
+        <div className={`pointer-events-none absolute -top-20 right-0 h-56 w-56 rounded-full ${theme.glow} blur-3xl`} />
+
+        {/* Banner */}
+        <div className={`relative h-36 sm:h-48 w-full bg-gradient-to-br ${theme.banner}`}>
+          {target.banner_url && (
+            <img src={target.banner_url} alt="Profile banner" className="h-full w-full object-cover" />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#141418] via-black/25 to-transparent" />
+        </div>
+
+        <div className="relative px-6 pb-6 -mt-10 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex items-end gap-4">
+              <div className="rounded-full p-1 bg-[#141418]">
+                <Avatar url={target.avatar_url} name={target.username} size="lg" />
+              </div>
+              <div className="pb-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <UsernameTag
+                    username={target.username}
+                    isAdmin={target.is_admin}
+                    nameColor={target.name_color}
+                    className="text-xl sm:text-2xl font-bold"
+                  />
+                  {target.is_admin && (
+                    <span className="rounded bg-rose-500/20 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
+                      ADMIN
+                    </span>
+                  )}
+                  {target.is_banned && (
+                    <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-rose-400">
+                      BANNED
+                    </span>
+                  )}
+                </div>
+                {target.fav_artist && (
+                  <p className="font-mono text-xs text-zinc-400 mt-0.5">Spinning: {target.fav_artist}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isOwner ? (
+                <>
+                  <Link
+                    href="/settings"
+                    className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
+                  >
+                    Customize Profile
+                  </Link>
+                  <button
+                    onClick={() => setShowCompose((v) => !v)}
+                    className="rounded-xl border border-white/15 bg-[#0b0b0e] px-4 py-2 text-xs font-semibold text-white hover:border-white/35 transition"
+                  >
+                    {showCompose ? "Close" : "+ New Post"}
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={toggleFollow}
+                  className={`rounded-xl px-5 py-2 text-xs font-bold transition ${
+                    isFollowing
+                      ? "border border-white/15 bg-white/5 text-white hover:border-rose-400/50"
+                      : "bg-white text-black hover:bg-zinc-200"
+                  }`}
+                >
+                  {isFollowing ? "Following" : "Follow"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="text-sm text-zinc-300 leading-relaxed">
+            {target.bio || "No bio yet."}
+          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-3">
+            <div className="flex items-center gap-5 text-xs">
+              <button onClick={() => openFollowList("followers")} className="hover:underline text-zinc-300">
+                <strong className="text-white">{followersCount}</strong> followers
+              </button>
+              <button onClick={() => openFollowList("following")} className="hover:underline text-zinc-300">
+                <strong className="text-white">{followingCount}</strong> following
+              </button>
+              {target.show_follows === false && (
+                <span className="font-mono text-[10px] text-zinc-500">Lists Private</span>
+              )}
+            </div>
+
+            {isOwner && (
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={togglePrivacySetting}
+                  className="font-mono text-[11px] text-sky-400 hover:underline"
+                >
+                  Follow Lists: {target.show_follows === false ? "Private" : "Public"}
+                </button>
+                <Link href="/music" className="font-mono text-[11px] text-rose-300 hover:underline">
+                  + Upload Track
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Owner Inline New Post */}
+      {isOwner && showCompose && (
+        <form onSubmit={createProfilePost} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-5 space-y-3`}>
+          <input
+            type="text"
+            required
+            maxLength={120}
+            value={postTitle}
+            onChange={(e) => setPostTitle(e.target.value)}
+            placeholder="Post title or recommendation..."
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
+          />
+          <textarea
+            rows={2}
+            maxLength={500}
+            value={postBody}
+            onChange={(e) => setPostBody(e.target.value)}
+            placeholder="Details or thoughts..."
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none resize-none"
+          />
+          <input
+            type="url"
+            value={postEmbed}
+            onChange={(e) => setPostEmbed(e.target.value)}
+            placeholder="Optional Spotify / SoundCloud / YouTube link"
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
+          />
+          <div className="flex items-center justify-between pt-1">
+            <label className="flex items-center gap-2 text-xs text-zinc-300">
+              <input type="checkbox" checked={postPublic} onChange={(e) => setPostPublic(e.target.checked)} />
+              Public (uncheck to save privately on your profile)
+            </label>
+            <button type="submit" disabled={posting} className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black">
+              {posting ? "Saving..." : "Publish"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Profile Content Tabs */}
+      <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3 overflow-x-auto">
+        {[
+          { id: "all", label: `All (${posts.filter((p) => p.is_public !== false || isOwner || isMod).length})` },
+          { id: "music", label: "Music" },
+          { id: "posts", label: "Posts" },
+          { id: "folders", label: `Folders (${folders.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as typeof tab)}
+            className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              tab === t.id ? "bg-white text-black font-semibold" : "bg-[#141418] text-zinc-400 hover:text-white"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Posts & Music List */}
+      {tab !== "folders" ? (
+        visiblePosts.length === 0 ? (
+          <div className={`border ${theme.border} bg-[#141418] ${cardRadius} p-8 text-center text-xs text-zinc-400`}>
+            No public {tab === "music" ? "music" : "posts"} here yet.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {visiblePosts.map((p) => {
+              const active = currentTrack?.id === p.id;
+              return (
+                <div key={p.id} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-5 space-y-3`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-white/5 border border-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-300 uppercase">
+                          {p.type === "music" ? p.tag || "Track" : p.type}
+                        </span>
+                        {p.is_public === false && (
+                          <span className="rounded bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
+                            PRIVATE
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-base font-bold text-white mt-1.5">{p.title}</h3>
+                    </div>
+
+                    {(isOwner || isMod) && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isOwner && (
+                          <button
+                            onClick={() => togglePostVisibility(p)}
+                            className="rounded-lg border border-white/10 px-2.5 py-1 font-mono text-[10px] text-zinc-300 hover:border-white/30"
+                          >
+                            {p.is_public === false ? "Make Public" : "Make Private"}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => deletePost(p.id)}
+                          className="rounded-lg border border-rose-500/30 px-2.5 py-1 font-mono text-[10px] text-rose-300 hover:bg-rose-500/15"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {p.body && <p className="text-sm text-zinc-300 leading-relaxed">{p.body}</p>}
+
+                  {p.audio_url && (
+                    <button
+                      onClick={() =>
+                        playTrack({
+                          id: p.id,
+                          title: p.title,
+                          artist: target.username,
+                          tag: p.tag || undefined,
+                          audioUrl: p.audio_url!,
+                        })
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
+                    >
+                      <span>{active && isPlaying ? "❚❚ Pause" : "▶ Play Track"}</span>
+                    </button>
+                  )}
+
+                  <MediaEmbed url={p.embed_url} />
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : folders.length === 0 ? (
+        <div className={`border ${theme.border} bg-[#141418] ${cardRadius} p-8 text-center text-xs text-zinc-400`}>
+          No shared folders yet.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {folders.map((f) => (
+            <div key={f.id} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-4 flex items-center justify-between gap-3`}>
+              <div>
+                <h3 className="text-sm font-bold text-white">{f.title}</h3>
+                <p className="text-xs text-zinc-400">{f.artist}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {(isOwner || isMod) && (
+                  <button
+                    onClick={() => deleteFolder(f.id)}
+                    className="rounded-lg border border-rose-500/30 px-2.5 py-1.5 font-mono text-[10px] text-rose-300"
+                  >
+                    Delete
+                  </button>
+                )}
+                <a
+                  href={f.folder_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black"
+                >
+                  Open →
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Followers / Following List Modal */}
+      {followModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setFollowModal(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#141418] border border-white/12 rounded-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-sm font-bold text-white capitalize">{followModal}</h3>
+              <button onClick={() => setFollowModal(null)} className="text-xs text-zinc-400 hover:text-white">
+                ✕
+              </button>
+            </div>
+
+            {target.show_follows === false && !isOwner && !isMod ? (
+              <p className="text-xs text-zinc-400 py-4 text-center">
+                This user&apos;s {followModal} list is private.
+              </p>
+            ) : followUsers.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-4 text-center">Nobody here yet.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto space-y-2">
+                {followUsers.map((u) => (
+                  <Link
+                    key={u.id}
+                    href={`/u/${encodeURIComponent(u.username)}`}
+                    onClick={() => setFollowModal(null)}
+                    className="flex items-center gap-3 rounded-xl p-2 hover:bg-white/5 transition"
+                  >
+                    <Avatar url={u.avatar_url} name={u.username} size="sm" />
+                    <UsernameTag username={u.username} isAdmin={u.is_admin} nameColor={u.name_color} />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

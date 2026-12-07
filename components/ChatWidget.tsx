@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { useAuth, Avatar, UserProfile } from "./AuthContext";
+import { useAuth, Avatar, UsernameTag, UserProfile } from "./AuthContext";
 
 interface Message {
   id: string;
@@ -164,19 +164,18 @@ export function ChatWidget() {
                 className="group flex items-start justify-between gap-2.5 rounded-xl px-2.5 py-1.5 hover:bg-white/[0.04] transition"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <button type="button" onClick={() => openMember(msg.user_id)} className="mt-0.5">
+                  <button type="button" onClick={() => openMember(msg.user_id, displayName)} className="mt-0.5">
                     <Avatar url={p?.avatar_url} name={displayName} size="sm" />
                   </button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => openMember(msg.user_id)}
-                        className={`text-xs font-semibold hover:underline ${
-                          isOwn ? "text-lime-300" : "text-sky-400"
-                        }`}
-                      >
-                        @{displayName}
+                      <button type="button" onClick={() => openMember(msg.user_id, displayName)}>
+                        <UsernameTag
+                          username={displayName}
+                          isAdmin={p?.is_admin}
+                          nameColor={p?.name_color}
+                          className="text-xs font-semibold hover:underline"
+                        />
                       </button>
                       {p?.is_admin && (
                         <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">

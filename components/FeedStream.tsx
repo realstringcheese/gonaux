@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
-import { useAuth, Avatar, UserProfile } from "./AuthContext";
+import { useAuth, Avatar, UsernameTag, UserProfile } from "./AuthContext";
 import { usePlayer } from "./MusicPlayer";
 import { MediaEmbed } from "./MediaEmbed";
 
@@ -17,6 +17,7 @@ interface FeedPost {
   audio_url: string | null;
   embed_url: string | null;
   tag: string | null;
+  is_public?: boolean;
   created_at: string;
 }
 
@@ -143,7 +144,7 @@ export function FeedStream({
       { data: commData },
       { data: likesData },
     ] = await Promise.all([
-      supabase.from("feed_posts").select("*").order("created_at", { ascending: false }).limit(40),
+      supabase.from("feed_posts").select("*").eq("is_public", true).order("created_at", { ascending: false }).limit(40),
       supabase.from("polls").select("*").order("created_at", { ascending: false }).limit(20),
       supabase.from("poll_votes").select("poll_id, user_id, score"),
       supabase.from("poll_comments").select("*").order("created_at", { ascending: true }).limit(100),
@@ -188,6 +189,7 @@ export function FeedStream({
       body: body.trim() || null,
       embed_url: embedUrl.trim() || null,
       tag: tag.trim() || null,
+      is_public: true,
     });
     setTitle("");
     setBody("");
@@ -522,11 +524,16 @@ export function FeedStream({
                     </div>
                     <h3 className="text-base font-bold text-white truncate mt-1.5">{post.title}</h3>
                     <button
-                      onClick={() => openMember(post.user_id)}
+                      onClick={() => openMember(post.user_id, displayName)}
                       className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white mt-0.5"
                     >
                       <Avatar url={p?.avatar_url} name={displayName} size="sm" />
-                      <span>@{displayName}</span>
+                      <UsernameTag
+                        username={displayName}
+                        isAdmin={p?.is_admin}
+                        nameColor={p?.name_color}
+                        className="text-xs font-semibold hover:underline"
+                      />
                       {p?.is_admin && (
                         <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
                           ADMIN
@@ -597,9 +604,14 @@ export function FeedStream({
           return (
             <div key={`post-${post.id}`} className="surface-card p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <button onClick={() => openMember(post.user_id)} className="flex items-center gap-2 text-left">
+                <button onClick={() => openMember(post.user_id, displayName)} className="flex items-center gap-2 text-left">
                   <Avatar url={p?.avatar_url} name={displayName} size="sm" />
-                  <span className="text-xs font-semibold text-zinc-200 hover:underline">@{displayName}</span>
+                  <UsernameTag
+                    username={displayName}
+                    isAdmin={p?.is_admin}
+                    nameColor={p?.name_color}
+                    className="text-xs font-semibold hover:underline"
+                  />
                   {p?.is_admin && (
                     <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
                       ADMIN
