@@ -299,4 +299,194 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       {authOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max
+          <div className="w-full max-w-md bg-[#141418] border border-white/12 rounded-2xl p-6 sm:p-7 shadow-2xl">
+            <div className="flex items-start justify-between mb-5">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-widest text-rose-400">
+                  gonaux // access
+                </span>
+                <h2 className="text-xl font-bold text-white mt-0.5">
+                  {mode === "signup" ? "Join the community" : "Welcome back"}
+                </h2>
+              </div>
+              <button onClick={() => setAuthOpen(false)} className="text-zinc-400 hover:text-white text-sm px-2">
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 bg-[#0b0b0e] p-1 rounded-xl border border-white/[0.06] mb-5">
+              <button
+                type="button"
+                onClick={() => { setMode("signup"); setAuthError(""); setAuthInfo(""); setHandle(""); }}
+                className={`py-2 text-xs font-semibold rounded-lg transition ${
+                  mode === "signup" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                Create Account
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMode("signin"); setAuthError(""); setAuthInfo(""); }}
+                className={`py-2 text-xs font-semibold rounded-lg transition ${
+                  mode === "signin" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                Sign In
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} autoComplete="off" className="space-y-3.5">
+              {mode === "signup" && (
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Unique username</label>
+                  <input
+                    type="text"
+                    name="gonaux-handle-new"
+                    autoComplete="off"
+                    required
+                    placeholder="slayrfan"
+                    value={handle}
+                    onChange={(e) => setHandle(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Email</label>
+                <input
+                  type="email"
+                  name="gonaux-email-field"
+                  autoComplete="off"
+                  required
+                  placeholder="you@email.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Password</label>
+                <input
+                  type="password"
+                  name="gonaux-password-field"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
+                />
+              </div>
+
+              {authError && (
+                <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                  {authError}
+                </p>
+              )}
+              {authInfo && (
+                <p className="rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-xs text-sky-200">
+                  {authInfo}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-xl bg-white py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-50"
+              >
+                {submitting ? "Connecting..." : mode === "signup" ? "Create Account" : "Sign In"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {memberProfile && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setMemberProfile(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#141418] border border-white/12 rounded-2xl p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <Avatar url={memberProfile.avatar_url} name={memberProfile.username} size="lg" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-white">@{memberProfile.username}</h3>
+                    {memberProfile.is_admin && (
+                      <span className="rounded bg-rose-500/20 border border-rose-400/30 px-1.5 py-0.5 font-mono text-[9px] text-rose-300">
+                        ADMIN
+                      </span>
+                    )}
+                    {memberProfile.is_banned && (
+                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-rose-400">
+                        BANNED
+                      </span>
+                    )}
+                  </div>
+                  {memberProfile.fav_artist && (
+                    <p className="font-mono text-[11px] text-sky-400 mt-0.5">
+                      {memberProfile.fav_artist}
+                    </p>
+                  )}
+                  <p className="font-mono text-[11px] text-zinc-400 mt-1">
+                    {followersCount} followers • {followingCount} following
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setMemberProfile(null)} className="text-xs text-zinc-400 hover:text-white">
+                ✕
+              </button>
+            </div>
+
+            <p className="text-sm text-zinc-300 leading-relaxed border-t border-white/10 pt-3">
+              {memberProfile.bio || "No bio yet."}
+            </p>
+
+            {user?.id !== memberProfile.id && (
+              <div className="space-y-2">
+                <button
+                  onClick={toggleFollow}
+                  className={`w-full rounded-xl py-2 text-xs font-semibold transition ${
+                    isFollowing
+                      ? "border border-white/15 bg-white/5 text-zinc-200 hover:border-rose-400/50"
+                      : "bg-white text-black hover:bg-zinc-200"
+                  }`}
+                >
+                  {isFollowing ? "Following" : "Follow"}
+                </button>
+
+                {profile?.is_admin && (
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                    <button
+                      onClick={toggleBanMember}
+                      className={`rounded-xl py-2 text-[11px] font-semibold border transition ${
+                        memberProfile.is_banned
+                          ? "border-lime-400/30 text-lime-300 bg-lime-400/10"
+                          : "border-rose-500/30 text-rose-300 bg-rose-500/10 hover:bg-rose-500/20"
+                      }`}
+                    >
+                      {memberProfile.is_banned ? "Unban User" : "Ban User"}
+                    </button>
+                    <button
+                      onClick={toggleModMember}
+                      className="rounded-xl py-2 text-[11px] font-semibold border border-sky-400/30 text-sky-300 bg-sky-400/10 hover:bg-sky-400/20 transition"
+                    >
+                      {memberProfile.is_admin ? "Remove Admin" : "Make Admin"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </AuthContext.Provider>
+  );
+}
