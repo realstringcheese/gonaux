@@ -38,7 +38,6 @@ export function ChatWidget() {
 
   useEffect(() => {
     let active = true;
-
     supabase
       .from("messages")
       .select("*")
@@ -84,6 +83,10 @@ export function ChatWidget() {
     e.preventDefault();
     setSendErr("");
     if (!user) return openAuth();
+    if (profile?.is_banned) {
+      setSendErr("Your account is suspended from chatting.");
+      return;
+    }
 
     const text = input.trim();
     if (!text || sending) return;
@@ -101,7 +104,7 @@ export function ChatWidget() {
       .single();
 
     if (error) {
-      setSendErr("Could not send message right now—try signing out and back in.");
+      setSendErr("Could not send message right now.");
     } else if (data) {
       setInput("");
       const sent = data as Message;
@@ -111,6 +114,19 @@ export function ChatWidget() {
     setSending(false);
   };
 
+  const deleteMessage = async (id: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== id));
+    await supabase.from("messages").delete().eq("id", id);
+  };
+
+  const banUser = async (targetId: string) => {
+    if (!profile?.is_admin || targetId === user?.id) return;
+    await supabase.from("profiles").update({ is_banned: true }).eq("id", targetId);
+    setProfilesMap((prev) =>
+      prev[targetId] ? { ...prev, [targetId]: { ...prev[targetId], is_banned: true } } : prev
+    );
+  };
+
   return (
     <div className="surface-card flex flex-col h-[calc(100vh-11rem)] min-h-[500px] overflow-hidden">
       <div className="border-b border-white/[0.08] px-4 py-3 flex items-center justify-between bg-[#0b0b0e]">
@@ -118,7 +134,9 @@ export function ChatWidget() {
           <span className="h-2 w-2 rounded-full bg-lime-400 animate-pulse" />
           <span className="text-sm font-bold text-white">Live Community Chat</span>
         </div>
-        <span className="font-mono text-[11px] text-zinc-500">Real-time</span>
+        <span className="font-mono text-[11px] text-zinc-500">
+          {profile?.is_admin ? "Admin Mod Mode" : "Real-time"}
+        </span>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
@@ -134,6 +152,7 @@ export function ChatWidget() {
             const p = profilesMap[msg.user_id];
             const displayName = p?.username || msg.username;
             const isOwn = user?.id === msg.user_id;
+            const canDelete = isOwn || Boolean(profile?.is_admin);
             const time = new Date(msg.created_at).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
@@ -149,7 +168,7 @@ export function ChatWidget() {
                     <Avatar url={p?.avatar_url} name={displayName} size="sm" />
                   </button>
                   <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         type="button"
                         onClick={() => openMember(msg.user_id)}
@@ -159,19 +178,41 @@ export function ChatWidget() {
                       >
                         @{displayName}
                       </button>
+                      {p?.is_admin && (
+                        <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
+                          ADMIN
+                        </span>
+                      )}
+                      {p?.is_banned && (
+                        <span className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-[9px] text-rose-400">
+                          BANNED
+                        </span>
+                      )}
                       <span className="font-mono text-[10px] text-zinc-500">{time}</span>
                     </div>
                     <p className="text-sm text-zinc-200 break-words leading-snug">{msg.content}</p>
                   </div>
                 </div>
-                {isOwn && (
-                  <button
-                    onClick={() => supabase.from("messages").delete().eq("id", msg.id)}
-                    className="opacity-0 group-hover:opacity-100 text-xs text-zinc-500 hover:text-rose-400 px-1"
-                  >
-                    ✕
-                  </button>
-                )}
+
+                <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1.5 shrink-0 transition">
+                  {profile?.is_admin && !isOwn && !p?.is_banned && (
+                    <button
+                      onClick={() => banUser(msg.user_id)}
+                      className="rounded border border-rose-500/30 px-1.5 py-0.5 font-mono text-[10px] text-rose-300 hover:bg-rose-500/20"
+                    >
+                      Ban
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      onClick={() => deleteMessage(msg.id)}
+                      title="Delete message"
+                      className="text-xs text-zinc-500 hover:text-rose-400 px-1"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })
@@ -186,14 +227,15 @@ export function ChatWidget() {
             <input
               type="text"
               maxLength={500}
+              disabled={Boolean(profile?.is_banned)}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Message the community..."
-              className="flex-1 rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
+              placeholder={profile?.is_banned ? "Account suspended" : "Message the community..."}
+              className="flex-1 rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={!input.trim() || sending}
+              disabled={!input.trim() || sending || Boolean(profile?.is_banned)}
               className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-40"
             >
               {sending ? "..." : "Send"}

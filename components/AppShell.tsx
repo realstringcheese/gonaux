@@ -57,6 +57,13 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
       </svg>
     );
   }
+  if (name === "admin") {
+    return (
+      <svg {...common}>
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+      </svg>
+    );
+  }
   return (
     <svg {...common}>
       <circle cx="12" cy="12" r="3" />
@@ -77,6 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/music", label: "Polls & Drops", icon: "music" },
     { href: "/chat", label: "Community Chat", icon: "chat", live: true },
     { href: "/settings", label: "Settings", icon: "settings" },
+    ...(profile?.is_admin ? [{ href: "/admin", label: "Admin Panel", icon: "admin" }] : []),
   ];
 
   const feedCategories = [
@@ -161,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </p>
                   {profile?.is_admin && (
                     <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
-                      MOD
+                      ADMIN
                     </span>
                   )}
                 </div>
@@ -212,25 +220,3 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!user && (
               <button
                 onClick={openAuth}
-                className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
-              >
-                Sign In
-              </button>
-            )}
-          </div>
-        </header>
-
-        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-28">
-          <div className="mx-auto max-w-[760px]">{children}</div>
-        </main>
-      </div>
-
-      {mobileMenu && (
-        <div className="fixed inset-0 z-50 flex md:hidden bg-black/75 backdrop-blur-sm">
-          <div className="w-64 h-full">{SidebarContent}</div>
-          <div className="flex-1" onClick={() => setMobileMenu(false)} />
-        </div>
-      )}
-    </div>
-  );
-}

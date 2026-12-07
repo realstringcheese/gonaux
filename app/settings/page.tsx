@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth, Avatar } from "../../components/AuthContext";
 
+const RESERVED_NAMES = ["gonaux", "admin", "moderator", "official", "staff"];
+
 export default function SettingsPage() {
   const { user, profile, loading, openAuth, refreshProfile, signOut } = useAuth();
 
@@ -21,7 +23,7 @@ export default function SettingsPage() {
       setEditBio(profile.bio || "");
       setEditArtist(profile.fav_artist || "");
     } else if (user) {
-      setEditName((user.user_metadata?.username as string) || user.email?.split("@")[0] || "");
+      setEditName(`user_${user.id.slice(0, 5)}`);
     }
   }, [profile, user]);
 
@@ -75,7 +77,7 @@ export default function SettingsPage() {
         .from("profiles")
         .upsert({
           id: user.id,
-          username: (editName || profile?.username || "member").toLowerCase(),
+          username: (editName || profile?.username || `user_${user.id.slice(0, 5)}`).toLowerCase(),
           avatar_url: urlData.publicUrl,
         });
       if (dbErr) throw dbErr;
@@ -103,6 +105,10 @@ export default function SettingsPage() {
 
       const currentName = (profile?.username || "").toLowerCase();
       const changingName = currentName !== "" && cleanNew !== currentName;
+
+      if (changingName && RESERVED_NAMES.includes(cleanNew) && !profile?.is_admin) {
+        throw new Error(`@${cleanNew} is reserved and cannot be claimed.`);
+      }
 
       if (changingName && daysUntilNameChange > 0) {
         throw new Error(`You can change your username again in ${daysUntilNameChange} day(s).`);
@@ -164,11 +170,11 @@ export default function SettingsPage() {
               {uploadingPfp ? "Uploading..." : "Upload PFP"}
               <input type="file" accept="image/*" onChange={handlePfpUpload} className="hidden" />
             </label>
-            <p className="font-mono text-[11px] text-zinc-400">PNG, JPG, GIF • Max 10MB</p>
+            <p className="font-mono text-[11px] text-zinc-400">PNG, JPG, WEBP, GIF • Max 10MB</p>
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4">
+        <form onSubmit={handleSave} autoComplete="off" className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-zinc-300">Username</label>
@@ -180,6 +186,7 @@ export default function SettingsPage() {
             </div>
             <input
               type="text"
+              autoComplete="off"
               value={editName}
               disabled={daysUntilNameChange > 0}
               onChange={(e) => setEditName(e.target.value)}

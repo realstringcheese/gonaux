@@ -100,6 +100,10 @@ export default function VaultPage() {
   const handleSubmitFolder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return openAuth();
+    if (profile?.is_banned) {
+      setFormErr("Your account is suspended.");
+      return;
+    }
     setFormErr("");
 
     const cleanUrl = folderUrl.trim();
@@ -129,6 +133,11 @@ export default function VaultPage() {
       loadFolders();
     }
     setSubmitting(false);
+  };
+
+  const deleteFolder = async (id: string) => {
+    setFanFolders((prev) => prev.filter((f) => f.id !== id));
+    await supabase.from("fan_folders").delete().eq("id", id);
   };
 
   return (
@@ -188,12 +197,14 @@ export default function VaultPage() {
               Share links to your own Google Drive / Mega local files folders.
             </p>
           </div>
-          <button
-            onClick={() => (user ? setShowForm((v) => !v) : openAuth())}
-            className="rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition shrink-0"
-          >
-            {showForm ? "Cancel" : "+ Share Folder Link"}
-          </button>
+          {!profile?.is_banned && (
+            <button
+              onClick={() => (user ? setShowForm((v) => !v) : openAuth())}
+              className="rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition shrink-0"
+            >
+              {showForm ? "Cancel" : "+ Share Folder Link"}
+            </button>
+          )}
         </div>
 
         {showForm && (
@@ -274,17 +285,32 @@ export default function VaultPage() {
                     >
                       <Avatar url={p?.avatar_url} name={name} size="sm" />
                       <span>@{name}</span>
+                      {p?.is_admin && (
+                        <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
+                          ADMIN
+                        </span>
+                      )}
                     </button>
                   </div>
 
-                  <a
-                    href={f.folder_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-2 text-xs font-semibold text-white hover:border-white/30 transition text-center"
-                  >
-                    Open Folder →
-                  </a>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {profile?.is_admin && (
+                      <button
+                        onClick={() => deleteFolder(f.id)}
+                        className="rounded-xl border border-rose-500/30 px-3 py-2 text-xs text-rose-300 hover:bg-rose-500/15"
+                      >
+                        Delete
+                      </button>
+                    )}
+                    <a
+                      href={f.folder_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-xl border border-white/10 bg-[#0b0b0e] px-4 py-2 text-xs font-semibold text-white hover:border-white/30 transition text-center"
+                    >
+                      Open Folder →
+                    </a>
+                  </div>
                 </div>
               );
             })}

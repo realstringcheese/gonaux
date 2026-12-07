@@ -228,6 +228,19 @@ export default function MusicPage() {
     }
   };
 
+  const deletePoll = async (id: string) => {
+    setPolls((prev) => prev.filter((p) => p.id !== id));
+    await supabase.from("polls").delete().eq("id", id);
+  };
+  const deleteComment = async (id: string) => {
+    setComments((prev) => prev.filter((c) => c.id !== id));
+    await supabase.from("poll_comments").delete().eq("id", id);
+  };
+  const deleteTrack = async (id: string) => {
+    setTracks((prev) => prev.filter((t) => t.id !== id));
+    await supabase.from("feed_posts").delete().eq("id", id);
+  };
+
   return (
     <div className="space-y-10">
       <section className="space-y-4">

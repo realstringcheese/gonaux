@@ -75,7 +75,6 @@ export default function HomePage() {
 
       {/* Main Animated Welcome Stage */}
       <section className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216] px-6 py-12 sm:py-16 text-center">
-        {/* Drifting Slayr Color Blooms */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="animate-drift absolute -top-16 left-1/4 h-64 w-64 rounded-full bg-rose-500/20 blur-[95px]" />
           <div
@@ -88,7 +87,6 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Slowly Rotating Vinyl Groove Rings */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-20">
           <svg width="340" height="340" viewBox="0 0 340 340" fill="none" className="animate-spin-slow">
             <circle cx="170" cy="170" r="160" stroke="white" strokeOpacity="0.3" strokeDasharray="6 8" />
@@ -98,7 +96,6 @@ export default function HomePage() {
         </div>
 
         <div className="relative z-10 max-w-lg mx-auto space-y-6">
-          {/* Animated Multi-Color Audio Spectrum */}
           <div className="flex items-end justify-center gap-1.5 h-8">
             {EQ_BARS.map((bar, i) => (
               <span
@@ -133,9 +130,19 @@ export default function HomePage() {
                   <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="lg" />
                 </div>
               </div>
-              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
-                Welcome back, @{profile?.username || "member"}
-              </h1>
+              <div className="flex flex-col items-center gap-2">
+                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
+                  Welcome back, @{profile?.username || "member"}
+                </h1>
+                {profile?.is_admin && (
+                  <Link
+                    href="/admin"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/35 px-3 py-1 font-mono text-[10px] text-rose-300 hover:bg-rose-500/30 transition"
+                  >
+                    ADMIN ACCESS • OPEN MOD PANEL →
+                  </Link>
+                )}
+              </div>
               <p className="text-xs sm:text-sm text-zinc-300">
                 {profile?.fav_artist
                   ? `Spinning: ${profile.fav_artist}`
@@ -146,7 +153,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Clean Visual Portal Cards (Color Accents + Zero Clutter) */}
+      {/* Clean Visual Portal Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <Link
           href="/vault"

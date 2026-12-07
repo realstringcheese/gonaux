@@ -126,15 +126,11 @@ export function FeedStream({
   const [openCommentsFor, setOpenCommentsFor] = useState<string | null>(null);
   const [commentText, setCommentText] = useState("");
 
-  useEffect(() => {
-    setFilter(initialFilter);
-  }, [initialFilter]);
+  useEffect(() => { setFilter(initialFilter); }, [initialFilter]);
 
   useEffect(() => {
     if (!sampleWavePlaying) return;
-    const t = setInterval(() => {
-      setSampleWavePct((p) => (p >= 100 ? 0 : p + 2));
-    }, 350);
+    const t = setInterval(() => setSampleWavePct((p) => (p >= 100 ? 0 : p + 2)), 350);
     return () => clearInterval(t);
   }, [sampleWavePlaying]);
 
@@ -155,16 +151,8 @@ export function FeedStream({
     ]);
 
     const merged: StreamItem[] = [
-      ...((postsData as FeedPost[]) || []).map((p) => ({
-        kind: "post" as const,
-        created_at: p.created_at,
-        data: p,
-      })),
-      ...((pollsData as Poll[]) || []).map((pl) => ({
-        kind: "poll" as const,
-        created_at: pl.created_at,
-        data: pl,
-      })),
+      ...((postsData as FeedPost[]) || []).map((p) => ({ kind: "post" as const, created_at: p.created_at, data: p })),
+      ...((pollsData as Poll[]) || []).map((pl) => ({ kind: "poll" as const, created_at: pl.created_at, data: pl })),
     ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
     setItems(merged);
@@ -184,14 +172,12 @@ export function FeedStream({
     }
   };
 
-  useEffect(() => {
-    loadFeed();
-  }, []);
+  useEffect(() => { loadFeed(); }, []);
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return openAuth();
-    if (!title.trim() || posting) return;
+    if (profile?.is_banned || !title.trim() || posting) return;
 
     setPosting(true);
     await supabase.from("feed_posts").insert({
@@ -212,10 +198,24 @@ export function FeedStream({
     loadFeed();
   };
 
+  const deletePost = async (postId: string) => {
+    setItems((prev) => prev.filter((i) => !(i.kind === "post" && i.data.id === postId)));
+    await supabase.from("feed_posts").delete().eq("id", postId);
+  };
+
+  const deletePoll = async (pollId: string) => {
+    setItems((prev) => prev.filter((i) => !(i.kind === "poll" && i.data.id === pollId)));
+    await supabase.from("polls").delete().eq("id", pollId);
+  };
+
+  const deleteComment = async (commentId: string) => {
+    setComments((prev) => prev.filter((c) => c.id !== commentId));
+    await supabase.from("poll_comments").delete().eq("id", commentId);
+  };
+
   const toggleLike = async (postId: string) => {
     if (!user) return openAuth();
     const already = likes.some((l) => l.post_id === postId && l.user_id === user.id);
-
     if (already) {
       setLikes((prev) => prev.filter((l) => !(l.post_id === postId && l.user_id === user.id)));
       await supabase.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
@@ -231,14 +231,12 @@ export function FeedStream({
       ...prev.filter((v) => !(v.poll_id === pollId && v.user_id === user.id)),
       { poll_id: pollId, user_id: user.id, score },
     ]);
-    await supabase
-      .from("poll_votes")
-      .upsert({ poll_id: pollId, user_id: user.id, score }, { onConflict: "poll_id,user_id" });
+    await supabase.from("poll_votes").upsert({ poll_id: pollId, user_id: user.id, score }, { onConflict: "poll_id,user_id" });
   };
 
   const submitPollComment = async (pollId: string) => {
     if (!user) return openAuth();
-    if (!commentText.trim()) return;
+    if (profile?.is_banned || !commentText.trim()) return;
     const { data } = await supabase
       .from("poll_comments")
       .insert({
@@ -283,9 +281,7 @@ export function FeedStream({
                 key={f.id}
                 onClick={() => setFilter(f.id as typeof filter)}
                 className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  filter === f.id
-                    ? "bg-white text-black font-semibold"
-                    : "bg-[#0b0b0e] text-zinc-400 hover:text-white"
+                  filter === f.id ? "bg-white text-black font-semibold" : "bg-[#0b0b0e] text-zinc-400 hover:text-white"
                 }`}
               >
                 {f.label}
@@ -300,12 +296,14 @@ export function FeedStream({
             >
               {showSamples ? "Hide Samples" : "Show Samples"}
             </button>
-            <button
-              onClick={() => (user ? setShowComposer((v) => !v) : openAuth())}
-              className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
-            >
-              {showComposer ? "Cancel" : "+ Create Post"}
-            </button>
+            {!profile?.is_banned && (
+              <button
+                onClick={() => (user ? setShowComposer((v) => !v) : openAuth())}
+                className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
+              >
+                {showComposer ? "Cancel" : "+ Create Post"}
+              </button>
+            )}
           </div>
         </div>
 
@@ -331,11 +329,7 @@ export function FeedStream({
               maxLength={120}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={
-                postType === "question"
-                  ? "Ask about local files, eras, or production..."
-                  : "Track or album recommendation..."
-              }
+              placeholder={postType === "question" ? "Ask about local files, eras, or production..." : "Track or album recommendation..."}
               className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
             />
             <textarea
@@ -363,11 +357,7 @@ export function FeedStream({
               />
             </div>
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={posting}
-                className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200"
-              >
+              <button type="submit" disabled={posting} className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200">
                 {posting ? "Posting..." : "Post to Feed"}
               </button>
             </div>
@@ -405,7 +395,17 @@ export function FeedStream({
                       <p className="text-xs text-zinc-400">{poll.artist}</p>
                     </div>
                   </div>
-                  <p className="font-mono text-xs text-zinc-400">{pVotes.length} votes</p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-mono text-xs text-zinc-400">{pVotes.length} votes</p>
+                    {profile?.is_admin && (
+                      <button
+                        onClick={() => deletePoll(poll.id)}
+                        className="rounded border border-rose-500/30 px-2 py-0.5 font-mono text-[10px] text-rose-300 hover:bg-rose-500/20"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <MediaEmbed url={poll.embed_url} />
@@ -446,32 +446,41 @@ export function FeedStream({
                     onClick={() => setOpenCommentsFor(openCommentsFor === poll.id ? null : poll.id)}
                     className="font-mono text-[11px] text-zinc-400 hover:text-white transition"
                   >
-                    💬 {pComments.length} comment(s) — {openCommentsFor === poll.id ? "Hide" : "Discuss"}
+                    {pComments.length} comment(s) — {openCommentsFor === poll.id ? "Hide" : "Discuss"}
                   </button>
 
                   {openCommentsFor === poll.id && (
                     <div className="mt-3 space-y-2.5">
                       {pComments.map((c) => (
-                        <div key={c.id} className="rounded-lg bg-[#0b0b0e] px-3 py-2 text-xs">
-                          <span className="font-semibold text-sky-400">@{c.username}</span>{" "}
-                          <span className="text-zinc-300">{c.content}</span>
+                        <div key={c.id} className="rounded-lg bg-[#0b0b0e] px-3 py-2 text-xs flex items-center justify-between gap-2">
+                          <div>
+                            <span className="font-semibold text-sky-400">@{c.username}</span>{" "}
+                            <span className="text-zinc-300">{c.content}</span>
+                          </div>
+                          {profile?.is_admin && (
+                            <button onClick={() => deleteComment(c.id)} className="text-zinc-500 hover:text-rose-400">
+                              ✕
+                            </button>
+                          )}
                         </div>
                       ))}
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={commentText}
-                          onChange={(e) => setCommentText(e.target.value)}
-                          placeholder="Add your take on this drop..."
-                          className="flex-1 rounded-lg border border-white/10 bg-[#0b0b0e] px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none"
-                        />
-                        <button
-                          onClick={() => submitPollComment(poll.id)}
-                          className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black"
-                        >
-                          Post
-                        </button>
-                      </div>
+                      {!profile?.is_banned && (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={commentText}
+                            onChange={(e) => setCommentText(e.target.value)}
+                            placeholder="Add your take on this drop..."
+                            className="flex-1 rounded-lg border border-white/10 bg-[#0b0b0e] px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none"
+                          />
+                          <button
+                            onClick={() => submitPollComment(poll.id)}
+                            className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black"
+                          >
+                            Post
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -487,6 +496,7 @@ export function FeedStream({
 
           const postLikes = likes.filter((l) => l.post_id === post.id);
           const likedByMe = Boolean(user && postLikes.some((l) => l.user_id === user.id));
+          const canDeletePost = user?.id === post.user_id || Boolean(profile?.is_admin);
 
           if (post.type === "music") {
             return (
@@ -501,7 +511,14 @@ export function FeedStream({
                       <span className="rounded-md bg-sky-400/10 border border-sky-400/25 px-2 py-0.5 font-mono text-[10px] text-sky-300">
                         SELF-PROMO
                       </span>
-                      {post.tag && <span className="font-mono text-[11px] text-zinc-400">{post.tag}</span>}
+                      <div className="flex items-center gap-2">
+                        {post.tag && <span className="font-mono text-[11px] text-zinc-400">{post.tag}</span>}
+                        {canDeletePost && (
+                          <button onClick={() => deletePost(post.id)} className="text-xs text-zinc-500 hover:text-rose-400">
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <h3 className="text-base font-bold text-white truncate mt-1.5">{post.title}</h3>
                     <button
@@ -510,6 +527,11 @@ export function FeedStream({
                     >
                       <Avatar url={p?.avatar_url} name={displayName} size="sm" />
                       <span>@{displayName}</span>
+                      {p?.is_admin && (
+                        <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
+                          ADMIN
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -542,12 +564,7 @@ export function FeedStream({
                         progressPct={trackPct}
                         onScrub={(pct) => {
                           if (!active) {
-                            playTrack({
-                              id: post.id,
-                              title: post.title,
-                              artist: displayName,
-                              audioUrl: post.audio_url!,
-                            });
+                            playTrack({ id: post.id, title: post.title, artist: displayName, audioUrl: post.audio_url! });
                           } else {
                             seek(pct);
                           }
@@ -580,13 +597,25 @@ export function FeedStream({
           return (
             <div key={`post-${post.id}`} className="surface-card p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <button onClick={() => openMember(post.user_id)} className="flex items-center gap-2.5 text-left">
+                <button onClick={() => openMember(post.user_id)} className="flex items-center gap-2 text-left">
                   <Avatar url={p?.avatar_url} name={displayName} size="sm" />
                   <span className="text-xs font-semibold text-zinc-200 hover:underline">@{displayName}</span>
+                  {p?.is_admin && (
+                    <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
+                      ADMIN
+                    </span>
+                  )}
                 </button>
-                <span className="rounded-md bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 font-mono text-[10px] text-lime-300 uppercase">
-                  {post.type === "question" ? "Question" : post.tag || "Recommendation"}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-lime-400/10 border border-lime-400/25 px-2 py-0.5 font-mono text-[10px] text-lime-300 uppercase">
+                    {post.type === "question" ? "Question" : post.tag || "Recommendation"}
+                  </span>
+                  {canDeletePost && (
+                    <button onClick={() => deletePost(post.id)} className="text-xs text-zinc-500 hover:text-rose-400">
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
               <h3 className="text-base font-bold text-white">{post.title}</h3>
               {post.body && <p className="text-sm text-zinc-300 leading-relaxed">{post.body}</p>}
@@ -704,17 +733,11 @@ export function FeedStream({
                   {sampleWavePlaying ? "❚❚" : "▶"}
                 </button>
                 <div className="flex-1">
-                  <WaveformScrubber
-                    active={true}
-                    progressPct={sampleWavePct}
-                    onScrub={(pct) => setSampleWavePct(pct)}
-                  />
+                  <WaveformScrubber active={true} progressPct={sampleWavePct} onScrub={(pct) => setSampleWavePct(pct)} />
                 </div>
                 <button
                   onClick={() => setSampleLiked((v) => !v)}
-                  className={`font-mono text-xs px-2 py-1 rounded ${
-                    sampleLiked ? "text-rose-400" : "text-zinc-400 hover:text-white"
-                  }`}
+                  className={`font-mono text-xs px-2 py-1 rounded ${sampleLiked ? "text-rose-400" : "text-zinc-400 hover:text-white"}`}
                 >
                   {sampleLiked ? "♥ 19" : "♡ 18"}
                 </button>
@@ -734,9 +757,7 @@ export function FeedStream({
                 <button
                   onClick={() => setSavedSampleRec((v) => !v)}
                   className={`rounded-lg px-3 py-1 text-xs font-medium border transition ${
-                    savedSampleRec
-                      ? "border-white bg-white text-black"
-                      : "border-white/10 bg-[#0b0b0e] text-zinc-300 hover:border-white/25"
+                    savedSampleRec ? "border-white bg-white text-black" : "border-white/10 bg-[#0b0b0e] text-zinc-300 hover:border-white/25"
                   }`}
                 >
                   {savedSampleRec ? "✓ Queued" : "+ Save / Queue"}

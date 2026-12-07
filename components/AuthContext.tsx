@@ -12,7 +12,10 @@ export interface UserProfile {
   fav_artist: string | null;
   username_updated_at: string | null;
   is_admin?: boolean;
+  is_banned?: boolean;
 }
+
+const RESERVED_NAMES = ["gonaux", "admin", "moderator", "official", "staff"];
 
 interface AuthContextType {
   user: User | null;
@@ -64,8 +67,9 @@ export function Avatar({
 }
 
 function buildFallbackProfile(u: User): UserProfile {
-  const raw = (u.user_metadata?.username as string) || u.email?.split("@")[0] || "member";
-  const clean = raw.toLowerCase().replace(/[^a-z0-9_.]/g, "") || `user_${u.id.slice(0, 5)}`;
+  const raw = (u.user_metadata?.username as string) || `user_${u.id.slice(0, 5)}`;
+  let clean = raw.toLowerCase().replace(/[^a-z0-9_.]/g, "") || `user_${u.id.slice(0, 5)}`;
+  if (RESERVED_NAMES.includes(clean)) clean = `${clean}_${u.id.slice(0, 4)}`;
   return {
     id: u.id,
     username: clean,
@@ -144,6 +148,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const openAuth = () => {
+    setEmail("");
+    setPassword("");
+    setHandle("");
+    setAuthError("");
+    setAuthInfo("");
+    setAuthOpen(true);
+  };
+
   const openMember = async (userId: string) => {
     const [{ data: p }, { count: fers }, { count: fing }, { data: rel }] = await Promise.all([
       supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
@@ -168,7 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleFollow = async () => {
-    if (!user) return setAuthOpen(true);
+    if (!user) return openAuth();
     if (!memberProfile || memberProfile.id === user.id) return;
 
     if (isFollowing) {
@@ -188,6 +201,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const toggleBanMember = async () => {
+    if (!profile?.is_admin || !memberProfile || memberProfile.id === user?.id) return;
+    const nextBanned = !memberProfile.is_banned;
+    await supabase.from("profiles").update({ is_banned: nextBanned }).eq("id", memberProfile.id);
+    setMemberProfile({ ...memberProfile, is_banned: nextBanned });
+  };
+
+  const toggleModMember = async () => {
+    if (!profile?.is_admin || !memberProfile || memberProfile.id === user?.id) return;
+    const nextAdmin = !memberProfile.is_admin;
+    await supabase.from("profiles").update({ is_admin: nextAdmin }).eq("id", memberProfile.id);
+    setMemberProfile({ ...memberProfile, is_admin: nextAdmin });
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
@@ -203,6 +230,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const clean = handle.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
         if (clean.length < 2 || clean.length > 20) {
           throw new Error("Username must be 2–20 letters, numbers, dots, or underscores.");
+        }
+        if (RESERVED_NAMES.includes(clean)) {
+          throw new Error(`@${clean} is reserved and cannot be claimed.`);
         }
         const { data: existing } = await supabase
           .from("profiles")
@@ -255,11 +285,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         loading,
-        openAuth: () => {
-          setAuthError("");
-          setAuthInfo("");
-          setAuthOpen(true);
-        },
+        openAuth,
         openMember,
         signOut: async () => {
           await supabase.auth.signOut();
@@ -273,153 +299,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       {authOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-[#141418] border border-white/12 rounded-2xl p-6 sm:p-7 shadow-2xl">
-            <div className="flex items-start justify-between mb-5">
-              <div>
-                <span className="font-mono text-[10px] uppercase tracking-widest text-rose-400">
-                  gonaux // access
-                </span>
-                <h2 className="text-xl font-bold text-white mt-0.5">
-                  {mode === "signup" ? "Join the community" : "Welcome back"}
-                </h2>
-              </div>
-              <button onClick={() => setAuthOpen(false)} className="text-zinc-400 hover:text-white text-sm px-2">
-                ✕
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1 bg-[#0b0b0e] p-1 rounded-xl border border-white/[0.06] mb-5">
-              <button
-                type="button"
-                onClick={() => { setMode("signup"); setAuthError(""); setAuthInfo(""); }}
-                className={`py-2 text-xs font-semibold rounded-lg transition ${
-                  mode === "signup" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                Create Account
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMode("signin"); setAuthError(""); setAuthInfo(""); }}
-                className={`py-2 text-xs font-semibold rounded-lg transition ${
-                  mode === "signin" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                Sign In
-              </button>
-            </div>
-
-            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
-              {mode === "signup" && (
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Unique username</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="slayrfan"
-                    value={handle}
-                    onChange={(e) => setHandle(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Email</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="you@email.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
-                />
-              </div>
-
-              {authError && (
-                <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                  {authError}
-                </p>
-              )}
-              {authInfo && (
-                <p className="rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-xs text-sky-200">
-                  {authInfo}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-xl bg-white py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-50"
-              >
-                {submitting ? "Connecting..." : mode === "signup" ? "Create Account" : "Sign In"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {memberProfile && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-          onClick={() => setMemberProfile(null)}
-        >
-          <div
-            className="w-full max-w-sm bg-[#141418] border border-white/12 rounded-2xl p-6 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3.5">
-                <Avatar url={memberProfile.avatar_url} name={memberProfile.username} size="lg" />
-                <div>
-                  <h3 className="text-base font-bold text-white">@{memberProfile.username}</h3>
-                  {memberProfile.fav_artist && (
-                    <p className="font-mono text-[11px] text-sky-400 mt-0.5">
-                      {memberProfile.fav_artist}
-                    </p>
-                  )}
-                  <p className="font-mono text-[11px] text-zinc-400 mt-1">
-                    {followersCount} followers • {followingCount} following
-                  </p>
-                </div>
-              </div>
-              <button onClick={() => setMemberProfile(null)} className="text-xs text-zinc-400 hover:text-white">
-                ✕
-              </button>
-            </div>
-
-            <p className="text-sm text-zinc-300 leading-relaxed border-t border-white/10 pt-3">
-              {memberProfile.bio || "No bio yet."}
-            </p>
-
-            {user?.id !== memberProfile.id && (
-              <button
-                onClick={toggleFollow}
-                className={`w-full rounded-xl py-2 text-xs font-semibold transition ${
-                  isFollowing
-                    ? "border border-white/15 bg-white/5 text-zinc-200 hover:border-rose-400/50"
-                    : "bg-white text-black hover:bg-zinc-200"
-                }`}
-              >
-                {isFollowing ? "Following" : "Follow"}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </AuthContext.Provider>
-  );
-}
+          <div className="w-full max
