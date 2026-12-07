@@ -7,19 +7,42 @@ import { supabase } from "../../../lib/supabase";
 import { useAuth, Avatar, UsernameTag, UserProfile } from "../../../components/AuthContext";
 import { usePlayer } from "../../../components/MusicPlayer";
 import { MediaEmbed } from "../../../components/MediaEmbed";
+import { PostComments } from "../../../components/PostComments";
+import { PostComposer } from "../../../components/PostComposer";
+
+interface AlbumTrack {
+  title: string;
+  audio_url: string;
+}
+
+interface PollOption {
+  index: number;
+  label: string;
+}
 
 interface ProfilePost {
   id: string;
-  type: "music" | "question" | "discussion";
+  type: "text" | "image" | "poll" | "music" | "question" | "discussion";
+  music_kind?: "single" | "album";
   user_id: string;
   username: string;
   title: string;
   body: string | null;
+  image_url: string | null;
   audio_url: string | null;
   embed_url: string | null;
   tag: string | null;
+  album_tracks?: AlbumTrack[];
+  poll_options?: PollOption[];
+  comments_enabled?: boolean;
   is_public?: boolean;
   created_at: string;
+}
+
+interface FeedPollVote {
+  poll_post_id: string;
+  user_id: string;
+  option_index: number;
 }
 
 interface FanFolder {
@@ -49,6 +72,8 @@ export default function UserProfilePage() {
   const [target, setTarget] = useState<UserProfile | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [posts, setPosts] = useState<ProfilePost[]>([]);
+  const [pollVotes, setPollVotes] = useState<FeedPollVote[]>([]);
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const [folders, setFolders] = useState<FanFolder[]>([]);
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
@@ -58,14 +83,7 @@ export default function UserProfilePage() {
   const [tab, setTab] = useState<"all" | "music" | "posts" | "folders">("all");
   const [followModal, setFollowModal] = useState<"followers" | "following" | null>(null);
   const [followUsers, setFollowUsers] = useState<UserProfile[]>([]);
-
-  // Owner quick-composer
   const [showCompose, setShowCompose] = useState(false);
-  const [postTitle, setPostTitle] = useState("");
-  const [postBody, setPostBody] = useState("");
-  const [postEmbed, setPostEmbed] = useState("");
-  const [postPublic, setPostPublic] = useState(true);
-  const [posting, setPosting] = useState(false);
 
   const loadProfileData = async () => {
     setLoading(true);
@@ -95,11 +113,27 @@ export default function UserProfilePage() {
           : Promise.resolve({ data: null }),
       ]);
 
-    setPosts((postsData as ProfilePost[]) || []);
+    const postList = (postsData as ProfilePost[]) || [];
+    setPosts(postList);
     setFolders((foldersData as FanFolder[]) || []);
     setFollowersCount(fers || 0);
     setFollowingCount(fing || 0);
     setIsFollowing(Boolean(rel));
+
+    const postIds = postList.map((x) => x.id);
+    if (postIds.length > 0) {
+      const [{ data: pvData }, { data: cData }] = await Promise.all([
+        supabase.from("feed_poll_votes").select("poll_post_id, user_id, option_index").in("poll_post_id", postIds),
+        supabase.from("post_comments").select("post_id").in("post_id", postIds),
+      ]);
+      setPollVotes((pvData as FeedPollVote[]) || []);
+      const counts: Record<string, number> = {};
+      ((cData as { post_id: string }[]) || []).forEach((c) => {
+        counts[c.post_id] = (counts[c.post_id] || 0) + 1;
+      });
+      setCommentCounts(counts);
+    }
+
     setLoading(false);
   };
 
@@ -190,29 +224,18 @@ export default function UserProfilePage() {
     await supabase.from("fan_folders").delete().eq("id", folderId);
   };
 
-  const createProfilePost = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isOwner || !postTitle.trim() || posting) return;
-    setPosting(true);
-    const { data } = await supabase
-      .from("feed_posts")
-      .insert({
-        type: "discussion",
-        user_id: target.id,
-        username: target.username,
-        title: postTitle.trim(),
-        body: postBody.trim() || null,
-        embed_url: postEmbed.trim() || null,
-        is_public: postPublic,
-      })
-      .select()
-      .single();
-    if (data) setPosts((prev) => [data as ProfilePost, ...prev]);
-    setPostTitle("");
-    setPostBody("");
-    setPostEmbed("");
-    setShowCompose(false);
-    setPosting(false);
+  const castPollVote = async (postId: string, optionIndex: number) => {
+    if (!user) return openAuth();
+    setPollVotes((prev) => [
+      ...prev.filter((v) => !(v.poll_post_id === postId && v.user_id === user.id)),
+      { poll_post_id: postId, user_id: user.id, option_index: optionIndex },
+    ]);
+    await supabase
+      .from("feed_poll_votes")
+      .upsert(
+        { poll_post_id: postId, user_id: user.id, option_index: optionIndex },
+        { onConflict: "poll_post_id,user_id" }
+      );
   };
 
   const visiblePosts = posts.filter((p) => {
@@ -224,11 +247,9 @@ export default function UserProfilePage() {
 
   return (
     <div className="space-y-6">
-      {/* Banner + Profile Header Card */}
       <div className={`overflow-hidden border ${theme.border} bg-[#141418] ${cardRadius} relative`}>
         <div className={`pointer-events-none absolute -top-20 right-0 h-56 w-56 rounded-full ${theme.glow} blur-3xl`} />
 
-        {/* Banner */}
         <div className={`relative h-36 sm:h-48 w-full bg-gradient-to-br ${theme.banner}`}>
           {target.banner_url && (
             <img src={target.banner_url} alt="Profile banner" className="h-full w-full object-cover" />
@@ -298,9 +319,7 @@ export default function UserProfilePage() {
             </div>
           </div>
 
-          <p className="text-sm text-zinc-300 leading-relaxed">
-            {target.bio || "No bio yet."}
-          </p>
+          <p className="text-sm text-zinc-300 leading-relaxed">{target.bio || "No bio yet."}</p>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-3">
             <div className="flex items-center gap-5 text-xs">
@@ -316,62 +335,27 @@ export default function UserProfilePage() {
             </div>
 
             {isOwner && (
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={togglePrivacySetting}
-                  className="font-mono text-[11px] text-sky-400 hover:underline"
-                >
-                  Follow Lists: {target.show_follows === false ? "Private" : "Public"}
-                </button>
-                <Link href="/music" className="font-mono text-[11px] text-rose-300 hover:underline">
-                  + Upload Track
-                </Link>
-              </div>
+              <button
+                onClick={togglePrivacySetting}
+                className="font-mono text-[11px] text-sky-400 hover:underline"
+              >
+                Follow Lists: {target.show_follows === false ? "Private" : "Public"}
+              </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Owner Inline New Post */}
       {isOwner && showCompose && (
-        <form onSubmit={createProfilePost} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-5 space-y-3`}>
-          <input
-            type="text"
-            required
-            maxLength={120}
-            value={postTitle}
-            onChange={(e) => setPostTitle(e.target.value)}
-            placeholder="Post title or recommendation..."
-            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
-          />
-          <textarea
-            rows={2}
-            maxLength={500}
-            value={postBody}
-            onChange={(e) => setPostBody(e.target.value)}
-            placeholder="Details or thoughts..."
-            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none resize-none"
-          />
-          <input
-            type="url"
-            value={postEmbed}
-            onChange={(e) => setPostEmbed(e.target.value)}
-            placeholder="Optional Spotify / SoundCloud / YouTube link"
-            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
-          />
-          <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 text-xs text-zinc-300">
-              <input type="checkbox" checked={postPublic} onChange={(e) => setPostPublic(e.target.checked)} />
-              Public (uncheck to save privately on your profile)
-            </label>
-            <button type="submit" disabled={posting} className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black">
-              {posting ? "Saving..." : "Publish"}
-            </button>
-          </div>
-        </form>
+        <PostComposer
+          onCreated={() => {
+            setShowCompose(false);
+            loadProfileData();
+          }}
+          onCancel={() => setShowCompose(false)}
+        />
       )}
 
-      {/* Profile Content Tabs */}
       <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3 overflow-x-auto">
         {[
           { id: "all", label: `All (${posts.filter((p) => p.is_public !== false || isOwner || isMod).length})` },
@@ -391,7 +375,6 @@ export default function UserProfilePage() {
         ))}
       </div>
 
-      {/* Posts & Music List */}
       {tab !== "folders" ? (
         visiblePosts.length === 0 ? (
           <div className={`border ${theme.border} bg-[#141418] ${cardRadius} p-8 text-center text-xs text-zinc-400`}>
@@ -400,14 +383,20 @@ export default function UserProfilePage() {
         ) : (
           <div className="space-y-3">
             {visiblePosts.map((p) => {
+              const albumTracks = Array.isArray(p.album_tracks) ? p.album_tracks : [];
+              const isAlbum = p.type === "music" && p.music_kind === "album" && albumTracks.length > 0;
+              const pollOpts = Array.isArray(p.poll_options) ? p.poll_options : [];
+              const pVotes = pollVotes.filter((v) => v.poll_post_id === p.id);
+              const myPick = user ? pVotes.find((v) => v.user_id === user.id)?.option_index : undefined;
               const active = currentTrack?.id === p.id;
+
               return (
-                <div key={p.id} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-5 space-y-3`}>
+                <div key={p.id} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-5 space-y-3.5`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="rounded bg-white/5 border border-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-300 uppercase">
-                          {p.type === "music" ? p.tag || "Track" : p.type}
+                          {isAlbum ? "ALBUM" : p.type === "music" ? p.tag || "SINGLE" : p.type}
                         </span>
                         {p.is_public === false && (
                           <span className="rounded bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
@@ -438,26 +427,102 @@ export default function UserProfilePage() {
                     )}
                   </div>
 
-                  {p.body && <p className="text-sm text-zinc-300 leading-relaxed">{p.body}</p>}
+                  {p.image_url && (
+                    <img
+                      src={p.image_url}
+                      alt={p.title}
+                      className={`rounded-xl border border-white/10 object-cover ${
+                        p.type === "image" ? "w-full max-h-[420px]" : "h-24 w-24"
+                      }`}
+                    />
+                  )}
 
-                  {p.audio_url && (
-                    <button
-                      onClick={() =>
-                        playTrack({
-                          id: p.id,
-                          title: p.title,
-                          artist: target.username,
-                          tag: p.tag || undefined,
-                          audioUrl: p.audio_url!,
-                        })
-                      }
-                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
-                    >
-                      <span>{active && isPlaying ? "❚❚ Pause" : "▶ Play Track"}</span>
-                    </button>
+                  {p.body && <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">{p.body}</p>}
+
+                  {p.type === "poll" && pollOpts.length > 0 && (
+                    <div className="space-y-1.5">
+                      {pollOpts.map((opt) => {
+                        const count = pVotes.filter((v) => v.option_index === opt.index).length;
+                        const pct = pVotes.length > 0 ? Math.round((count / pVotes.length) * 100) : 0;
+                        return (
+                          <button
+                            key={opt.index}
+                            onClick={() => castPollVote(p.id, opt.index)}
+                            className={`relative w-full h-9 rounded-lg overflow-hidden border text-left px-3 flex items-center justify-between ${
+                              myPick === opt.index ? "border-rose-400/75" : "border-white/[0.07]"
+                            } bg-[#0b0b0e]`}
+                          >
+                            <div
+                              className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500/25 to-sky-400/15"
+                              style={{ width: `${pct}%` }}
+                            />
+                            <span className="relative z-10 text-xs text-white">{opt.label}</span>
+                            <span className="relative z-10 font-mono text-[11px] text-zinc-300">
+                              {pct}% ({count})
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {isAlbum ? (
+                    <div className="rounded-xl border border-white/[0.06] bg-[#0b0b0e] divide-y divide-white/[0.05]">
+                      {albumTracks.map((song, idx) => {
+                        const sId = `${p.id}-${idx}`;
+                        const sActive = currentTrack?.id === sId;
+                        return (
+                          <button
+                            key={sId}
+                            onClick={() =>
+                              playTrack({
+                                id: sId,
+                                title: `${song.title} (${p.title})`,
+                                artist: target.username,
+                                tag: p.tag || "Album",
+                                audioUrl: song.audio_url,
+                              })
+                            }
+                            className="w-full px-3.5 py-2 flex items-center justify-between text-left hover:bg-white/[0.04]"
+                          >
+                            <span className={`text-xs ${sActive ? "text-rose-400 font-semibold" : "text-white"}`}>
+                              {idx + 1}. {song.title}
+                            </span>
+                            <span className="font-mono text-[11px] text-zinc-400">
+                              {sActive && isPlaying ? "❚❚" : "▶"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    p.audio_url && (
+                      <button
+                        onClick={() =>
+                          playTrack({
+                            id: p.id,
+                            title: p.title,
+                            artist: target.username,
+                            tag: p.tag || undefined,
+                            audioUrl: p.audio_url!,
+                          })
+                        }
+                        className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
+                      >
+                        <span>{active && isPlaying ? "❚❚ Pause" : "▶ Play Track"}</span>
+                      </button>
+                    )
                   )}
 
                   <MediaEmbed url={p.embed_url} />
+
+                  <div className="border-t border-white/[0.06] pt-2">
+                    <PostComments
+                      postId={p.id}
+                      commentsEnabled={p.comments_enabled !== false}
+                      initialCount={commentCounts[p.id] || 0}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -498,7 +563,6 @@ export default function UserProfilePage() {
         </div>
       )}
 
-      {/* Followers / Following List Modal */}
       {followModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
