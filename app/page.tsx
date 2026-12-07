@@ -1,94 +1,191 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { supabase } from "../lib/supabase";
 import { useAuth, Avatar } from "../components/AuthContext";
+
+const EQ_BARS = [
+  { h: "38%", color: "bg-rose-400", delay: "0ms" },
+  { h: "75%", color: "bg-rose-400", delay: "120ms" },
+  { h: "52%", color: "bg-purple-400", delay: "240ms" },
+  { h: "92%", color: "bg-purple-400", delay: "80ms" },
+  { h: "64%", color: "bg-sky-400", delay: "320ms" },
+  { h: "85%", color: "bg-sky-400", delay: "180ms" },
+  { h: "45%", color: "bg-cyan-300", delay: "400ms" },
+  { h: "100%", color: "bg-lime-300", delay: "60ms" },
+  { h: "58%", color: "bg-lime-300", delay: "280ms" },
+  { h: "78%", color: "bg-sky-400", delay: "150ms" },
+  { h: "42%", color: "bg-purple-400", delay: "350ms" },
+  { h: "88%", color: "bg-rose-400", delay: "210ms" },
+  { h: "50%", color: "bg-rose-400", delay: "90ms" },
+  { h: "70%", color: "bg-sky-400", delay: "260ms" },
+  { h: "94%", color: "bg-lime-300", delay: "140ms" },
+  { h: "48%", color: "bg-purple-400", delay: "310ms" },
+];
 
 export default function HomePage() {
   const { user, profile, openAuth } = useAuth();
+  const [latestPoll, setLatestPoll] = useState<{ title: string; artist: string } | null>(null);
+  const [latestMsg, setLatestMsg] = useState<{ username: string; content: string } | null>(null);
+
+  useEffect(() => {
+    supabase
+      .from("polls")
+      .select("title, artist")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setLatestPoll(data as { title: string; artist: string });
+      });
+
+    supabase
+      .from("messages")
+      .select("username, content")
+      .eq("channel", "general")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setLatestMsg(data as { username: string; content: string });
+      });
+  }, []);
+
+  const tickerItems = [
+    "WLR v1 & 16*29 Local Files Ready in Music Folders",
+    latestPoll ? `Live Poll: ${latestPoll.title} — ${latestPoll.artist}` : "Mod Drop Polls Open",
+    latestMsg ? `@${latestMsg.username}: "${latestMsg.content}"` : "Community Chat Live Now",
+    "Share Your Beats & Original Tracks in Polls & Drops",
+  ];
 
   return (
-    <div className="relative min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8">
-      {/* Subtle Slayr-inspired painterly mist + dark contour geometry */}
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden flex items-center justify-center">
-        <div className="absolute -top-10 left-1/4 h-64 w-64 rounded-full bg-rose-500/15 blur-[110px]" />
-        <div className="absolute top-1/3 right-1/4 h-64 w-64 rounded-full bg-sky-400/12 blur-[110px]" />
-        <div className="absolute bottom-0 left-1/3 h-56 w-56 rounded-full bg-lime-400/[0.08] blur-[110px]" />
+    <div className="relative space-y-7 py-2">
+      {/* Moving Live Community Ticker */}
+      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#141418]/90 py-2">
+        <div className="animate-ticker whitespace-nowrap font-mono text-[11px] text-zinc-300">
+          {[...tickerItems, ...tickerItems].map((item, i) => (
+            <span key={i} className="inline-flex items-center gap-3 mx-5">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+              <span>{item}</span>
+            </span>
+          ))}
+        </div>
       </div>
 
-      <div className="w-full max-w-xl text-center space-y-8">
-        {/* Custom Tuff Emblem / Sigil */}
-        <div className="flex justify-center">
-          <svg width="76" height="76" viewBox="0 0 80 80" fill="none" className="opacity-90">
-            <circle cx="40" cy="40" r="34" stroke="white" strokeOpacity="0.1" strokeWidth="1" />
-            <circle cx="40" cy="40" r="22" stroke="white" strokeOpacity="0.16" strokeDasharray="3 4" />
-            {/* Irregular Starburst Sigil */}
-            <path
-              d="M40 8L43.2 33.8L68 40L43.2 46.2L40 72L36.8 46.2L12 40L36.8 33.8L40 8Z"
-              fill="#141418"
-              stroke="white"
-              strokeOpacity="0.45"
-              strokeWidth="1.2"
-            />
-            <circle cx="40" cy="40" r="3.5" fill="#f43f5e" />
-            <circle cx="58" cy="20" r="2" fill="#38bdf8" />
-            <circle cx="20" cy="58" r="2" fill="#bef264" />
+      {/* Main Animated Welcome Stage */}
+      <section className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121216] px-6 py-12 sm:py-16 text-center">
+        {/* Drifting Slayr Color Blooms */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="animate-drift absolute -top-16 left-1/4 h-64 w-64 rounded-full bg-rose-500/20 blur-[95px]" />
+          <div
+            className="animate-drift absolute -bottom-16 right-1/4 h-64 w-64 rounded-full bg-sky-400/20 blur-[95px]"
+            style={{ animationDelay: "3s" }}
+          />
+          <div
+            className="animate-drift absolute top-1/3 left-1/2 -translate-x-1/2 h-48 w-48 rounded-full bg-lime-300/10 blur-[90px]"
+            style={{ animationDelay: "6s" }}
+          />
+        </div>
+
+        {/* Slowly Rotating Vinyl Groove Rings */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-20">
+          <svg width="340" height="340" viewBox="0 0 340 340" fill="none" className="animate-spin-slow">
+            <circle cx="170" cy="170" r="160" stroke="white" strokeOpacity="0.3" strokeDasharray="6 8" />
+            <circle cx="170" cy="170" r="122" stroke="#38bdf8" strokeOpacity="0.4" strokeDasharray="18 10" />
+            <circle cx="170" cy="170" r="88" stroke="#fb7185" strokeOpacity="0.45" strokeDasharray="4 6" />
           </svg>
         </div>
 
-        {/* Dynamic Welcome Centerpiece */}
-        {!user ? (
-          <div className="space-y-4">
-            <span className="inline-block font-mono text-[11px] uppercase tracking-[0.25em] text-zinc-400">
-              GONAUX // EST. 2026
-            </span>
-            <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white">
-              Welcome to gonaux
-            </h1>
-            <p className="text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
-              Unreleased local files, underground drop ratings, fan tracks, and live community chat.
-            </p>
-            <div className="pt-2">
-              <button
-                onClick={openAuth}
-                className="rounded-xl bg-white px-7 py-3 text-xs font-bold uppercase tracking-wider text-black hover:bg-zinc-200 transition"
-              >
-                Sign In / Join Community
-              </button>
-            </div>
+        <div className="relative z-10 max-w-lg mx-auto space-y-6">
+          {/* Animated Multi-Color Audio Spectrum */}
+          <div className="flex items-end justify-center gap-1.5 h-8">
+            {EQ_BARS.map((bar, i) => (
+              <span
+                key={i}
+                className={`w-1 rounded-full animate-eq ${bar.color}`}
+                style={{ height: bar.h, animationDelay: bar.delay }}
+              />
+            ))}
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex justify-center">
-              <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="lg" />
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
-              Welcome back, @{profile?.username || "member"}
-            </h1>
-            <p className="text-sm text-zinc-400">
-              {profile?.avatar_url
-                ? "Pick where you want to jump in."
-                : "Tip: Pick your PFP in Settings or check the bell in the top right."}
-            </p>
-          </div>
-        )}
 
-        {/* Minimal Clean Portal Links (Zero Box Clutter) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-4 border-t border-white/[0.08]">
-          {[
-            { href: "/feed", label: "Main Feed", accent: "hover:border-sky-400/50" },
-            { href: "/vault", label: "Music Folders", accent: "hover:border-rose-400/50" },
-            { href: "/music", label: "Polls & Drops", accent: "hover:border-lime-400/50" },
-            { href: "/chat", label: "Live Chat", accent: "hover:border-purple-400/50" },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`rounded-xl bg-[#141418] border border-white/[0.08] py-3 px-3 text-xs font-medium text-zinc-200 transition ${item.accent} hover:text-white`}
-            >
-              {item.label} →
-            </Link>
-          ))}
+          {!user ? (
+            <div className="space-y-4">
+              <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
+                Welcome to gonaux
+              </h1>
+              <p className="text-sm text-zinc-300 leading-relaxed">
+                Local file folders, underground album polls, creator tracks, and live music chat.
+              </p>
+              <div className="pt-2">
+                <button
+                  onClick={openAuth}
+                  className="rounded-xl bg-white px-7 py-3 text-xs font-bold uppercase tracking-wider text-black hover:scale-[1.03] transition"
+                >
+                  Sign In / Join
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex justify-center">
+                <div className="p-1 rounded-full bg-gradient-to-tr from-rose-500/60 via-sky-400/60 to-lime-300/60">
+                  <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="lg" />
+                </div>
+              </div>
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
+                Welcome back, @{profile?.username || "member"}
+              </h1>
+              <p className="text-xs sm:text-sm text-zinc-300">
+                {profile?.fav_artist
+                  ? `Spinning: ${profile.fav_artist}`
+                  : "Jump into the feed, folders, or live room below."}
+              </p>
+            </div>
+          )}
         </div>
+      </section>
+
+      {/* Clean Visual Portal Cards (Color Accents + Zero Clutter) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <Link
+          href="/vault"
+          className="group relative overflow-hidden surface-card p-5 hover:-translate-y-0.5 hover:border-rose-400/50 transition"
+        >
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-rose-500/20 blur-2xl group-hover:bg-rose-500/35 transition" />
+          <span className="font-mono text-[10px] uppercase tracking-wider text-rose-400">
+            Official + Fan Drives
+          </span>
+          <h2 className="text-base font-bold text-white mt-1.5">Music Folders</h2>
+          <p className="text-xs text-zinc-400 mt-1">WLR v1, 16*29 &amp; Spotify guide</p>
+        </Link>
+
+        <Link
+          href="/feed"
+          className="group relative overflow-hidden surface-card p-5 hover:-translate-y-0.5 hover:border-sky-400/50 transition"
+        >
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-sky-400/20 blur-2xl group-hover:bg-sky-400/35 transition" />
+          <span className="font-mono text-[10px] uppercase tracking-wider text-sky-400">
+            Mixed Stream
+          </span>
+          <h2 className="text-base font-bold text-white mt-1.5">Main Feed</h2>
+          <p className="text-xs text-zinc-400 mt-1">Polls, drops &amp; recommendations</p>
+        </Link>
+
+        <Link
+          href="/chat"
+          className="group relative overflow-hidden surface-card p-5 hover:-translate-y-0.5 hover:border-lime-300/50 transition"
+        >
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-lime-400/15 blur-2xl group-hover:bg-lime-400/30 transition" />
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-lime-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-lime-400 animate-pulse" />
+            Live Room
+          </span>
+          <h2 className="text-base font-bold text-white mt-1.5">Community Chat</h2>
+          <p className="text-xs text-zinc-400 mt-1 truncate">
+            {latestMsg ? `@${latestMsg.username}: ${latestMsg.content}` : "Hang out & talk music"}
+          </p>
+        </Link>
       </div>
     </div>
   );

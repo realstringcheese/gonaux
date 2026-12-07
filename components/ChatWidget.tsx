@@ -20,7 +20,7 @@ export function ChatWidget() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [chatErr, setChatErr] = useState("");
+  const [sendErr, setSendErr] = useState("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadProfilesFor = async (userIds: string[]) => {
@@ -45,9 +45,8 @@ export function ChatWidget() {
       .eq("channel", "general")
       .order("created_at", { ascending: true })
       .limit(100)
-      .then(({ data, error }) => {
+      .then(({ data }) => {
         if (!active) return;
-        if (error) setChatErr(error.message);
         const list = (data as Message[]) || [];
         setMessages(list);
         setLoading(false);
@@ -83,7 +82,7 @@ export function ChatWidget() {
 
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    setChatErr("");
+    setSendErr("");
     if (!user) return openAuth();
 
     const text = input.trim();
@@ -102,7 +101,7 @@ export function ChatWidget() {
       .single();
 
     if (error) {
-      setChatErr(error.message);
+      setSendErr("Could not send message right now—try signing out and back in.");
     } else if (data) {
       setInput("");
       const sent = data as Message;
@@ -181,7 +180,7 @@ export function ChatWidget() {
       </div>
 
       <form onSubmit={sendMessage} className="border-t border-white/[0.08] p-3 bg-[#0b0b0e] space-y-2">
-        {chatErr && <p className="text-xs text-rose-400">{chatErr}</p>}
+        {sendErr && <p className="text-xs text-rose-400">{sendErr}</p>}
         {user ? (
           <div className="flex items-center gap-2">
             <input

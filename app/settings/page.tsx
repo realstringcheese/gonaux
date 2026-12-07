@@ -56,8 +56,8 @@ export default function SettingsPage() {
   const handlePfpUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      setError("Image must be under 3MB.");
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Image must be under 10MB.");
       return;
     }
 
@@ -164,7 +164,7 @@ export default function SettingsPage() {
               {uploadingPfp ? "Uploading..." : "Upload PFP"}
               <input type="file" accept="image/*" onChange={handlePfpUpload} className="hidden" />
             </label>
-            <p className="font-mono text-[11px] text-zinc-400">PNG, JPG, GIF • Max 3MB</p>
+            <p className="font-mono text-[11px] text-zinc-400">PNG, JPG, GIF • Max 10MB</p>
           </div>
         </div>
 

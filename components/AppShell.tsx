@@ -7,18 +7,76 @@ import { useAuth, Avatar } from "./AuthContext";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 
+function TabIcon({ name, active }: { name: string; active: boolean }) {
+  const cls = active ? "text-rose-400" : "text-zinc-500";
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.9,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className: cls,
+  };
+
+  if (name === "home") {
+    return (
+      <svg {...common}>
+        <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
+      </svg>
+    );
+  }
+  if (name === "feed") {
+    return (
+      <svg {...common}>
+        <rect x="3" y="4" width="18" height="6" rx="1.5" />
+        <rect x="3" y="14" width="18" height="6" rx="1.5" />
+      </svg>
+    );
+  }
+  if (name === "vault") {
+    return (
+      <svg {...common}>
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+      </svg>
+    );
+  }
+  if (name === "music") {
+    return (
+      <svg {...common}>
+        <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 14v-4" />
+      </svg>
+    );
+  }
+  if (name === "chat") {
+    return (
+      <svg {...common}>
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.4 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, profile, openAuth } = useAuth();
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const primaryTabs = [
-    { href: "/", label: "Home", icon: "✦" },
-    { href: "/feed", label: "Main Feed", icon: "▤" },
-    { href: "/vault", label: "Music Folders", icon: "◈" },
-    { href: "/music", label: "Polls & Drops", icon: "♫" },
-    { href: "/chat", label: "Community Chat", icon: "●", live: true },
-    { href: "/settings", label: "Settings", icon: "⚙" },
+    { href: "/", label: "Home", icon: "home" },
+    { href: "/feed", label: "Main Feed", icon: "feed" },
+    { href: "/vault", label: "Music Folders", icon: "vault" },
+    { href: "/music", label: "Polls & Drops", icon: "music" },
+    { href: "/chat", label: "Community Chat", icon: "chat", live: true },
+    { href: "/settings", label: "Settings", icon: "settings" },
   ];
 
   const feedCategories = [
@@ -33,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="p-3.5 space-y-6 overflow-y-auto">
         <div className="flex items-center justify-between px-1.5 pt-1">
           <Link href="/" onClick={() => setMobileMenu(false)} className="flex items-center gap-2.5">
-            <Logo size={28} />
+            <Logo size={30} />
             <span className="text-base font-bold tracking-tight text-white">gonaux</span>
           </Link>
           <Link
@@ -61,9 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className={`text-xs ${active ? "text-rose-400" : "text-zinc-500"}`}>
-                    {tab.icon}
-                  </span>
+                  <TabIcon name={tab.icon} active={active} />
                   <span>{tab.label}</span>
                 </div>
                 {tab.live && <span className="h-2 w-2 rounded-full bg-lime-400 animate-pulse" />}
@@ -115,9 +171,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/settings"
               onClick={() => setMobileMenu(false)}
-              className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition text-sm"
+              aria-label="Account Settings"
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition"
             >
-              ⚙
+              <TabIcon name="settings" active={pathname === "/settings"} />
             </Link>
           </div>
         ) : (
@@ -137,14 +194,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden md:block w-[232px] shrink-0 pb-[72px]">{SidebarContent}</aside>
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">
-        {/* Clean Top Utility Bar with Notification Bell */}
-        <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30">
+        <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenu(true)}
               className="md:hidden rounded-lg border border-white/10 bg-[#16161b] px-3 py-1.5 text-xs font-medium text-white"
             >
-              ☰ Menu
+              Menu
             </button>
             <span className="hidden sm:inline-block font-mono text-[11px] text-zinc-500 tracking-wider">
               GONAUX // MUSIC ARCHIVE &amp; COMMUNITY
@@ -165,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-28">
-          <div className="mx-auto max-w-[740px]">{children}</div>
+          <div className="mx-auto max-w-[760px]">{children}</div>
         </main>
       </div>
 

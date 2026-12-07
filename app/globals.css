@@ -23,7 +23,46 @@ body {
 }
 
 .surface-card:hover {
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+@keyframes slowSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes driftSlow {
+  0%, 100% { transform: translate(0px, 0px) scale(1); }
+  50% { transform: translate(24px, -18px) scale(1.08); }
+}
+
+@keyframes eqPulse {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes tickerSlide {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-spin-slow {
+  animation: slowSpin 26s linear infinite;
+}
+
+.animate-drift {
+  animation: driftSlow 11s ease-in-out infinite;
+}
+
+.animate-eq {
+  transform-origin: bottom;
+  animation: eqPulse 1.2s ease-in-out infinite;
+}
+
+.animate-ticker {
+  display: flex;
+  width: max-content;
+  animation: tickerSlide 28s linear infinite;
 }
 
 ::-webkit-scrollbar {
