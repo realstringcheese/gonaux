@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import { useAuth, Avatar, UsernameTag, UserProfile } from "./AuthContext";
 import { usePlayer } from "./MusicPlayer";
@@ -91,9 +90,11 @@ function WaveformScrubber({
 export function FeedStream({
   initialFilter = "all",
   initialCompose = false,
+  highlightPostId = null,
 }: {
   initialFilter?: "all" | "poll" | "music" | "image" | "question" | "discussion";
   initialCompose?: boolean;
+  highlightPostId?: string | null;
 }) {
   const { user, profile, openAuth, openMember } = useAuth();
   const { currentTrack, isPlaying, progress, duration, playTrack, seek } = usePlayer();
@@ -105,6 +106,7 @@ export function FeedStream({
   const [likes, setLikes] = useState<PostLike[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
   const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -126,7 +128,18 @@ export function FeedStream({
         supabase.from("post_comments").select("post_id"),
       ]);
 
-    const list = (pData as FeedPost[]) || [];
+    let list = (pData as FeedPost[]) || [];
+
+    if (highlightPostId && !list.some((p) => p.id === highlightPostId)) {
+      const { data: targetPost } = await supabase
+        .from("feed_posts")
+        .select("*")
+        .eq("id", highlightPostId)
+        .eq("is_public", true)
+        .maybeSingle();
+      if (targetPost) list = [targetPost as FeedPost, ...list];
+    }
+
     setPosts(list);
     setPollVotes((pvData as FeedPollVote[]) || []);
     setLikes((lData as PostLike[]) || []);
@@ -151,7 +164,21 @@ export function FeedStream({
 
   useEffect(() => {
     loadFeed();
-  }, []);
+  }, [highlightPostId]);
+
+  useEffect(() => {
+    if (!loading && highlightPostId) {
+      const el = document.getElementById(`post-${highlightPostId}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [loading, highlightPostId]);
+
+  const sharePost = (postId: string) => {
+    const url = `${window.location.origin}/feed?post=${postId}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedId(postId);
+    setTimeout(() => setCopiedId((prev) => (prev === postId ? null : prev)), 2000);
+  };
 
   const deletePost = async (postId: string) => {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
@@ -247,6 +274,7 @@ export function FeedStream({
           const postLikes = likes.filter((l) => l.post_id === post.id);
           const likedByMe = Boolean(user && postLikes.some((l) => l.user_id === user.id));
           const canDelete = user?.id === post.user_id || Boolean(profile?.is_admin);
+          const highlightCls = highlightPostId === post.id ? "ring-2 ring-sky-400/70" : "";
 
           const Header = (badge: string, badgeStyle: string) => (
             <div className="flex items-center justify-between gap-2">
@@ -275,15 +303,23 @@ export function FeedStream({
           const Footer = (
             <div className="space-y-2 pt-2 border-t border-white/[0.06]">
               <div className="flex items-center justify-between">
-                <button
-                  onClick={() => toggleLike(post.id)}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs transition ${
-                    likedByMe ? "text-rose-400 bg-rose-500/10" : "text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  <span>{likedByMe ? "♥" : "♡"}</span>
-                  <span>{postLikes.length}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => toggleLike(post.id)}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs transition ${
+                      likedByMe ? "text-rose-400 bg-rose-500/10" : "text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    <span>{likedByMe ? "♥" : "♡"}</span>
+                    <span>{postLikes.length}</span>
+                  </button>
+                  <button
+                    onClick={() => sharePost(post.id)}
+                    className="rounded-lg px-2.5 py-1 font-mono text-xs text-zinc-400 hover:text-sky-400 transition"
+                  >
+                    {copiedId === post.id ? "✓ Copied" : "↗ Share"}
+                  </button>
+                </div>
                 <span className="font-mono text-[10px] text-zinc-500">
                   {new Date(post.created_at).toLocaleDateString()}
                 </span>
@@ -296,14 +332,13 @@ export function FeedStream({
             </div>
           );
 
-          // POLL CARD
           if (post.type === "poll") {
             const options = Array.isArray(post.poll_options) ? post.poll_options : [];
             const pVotes = pollVotes.filter((v) => v.poll_post_id === post.id);
             const myPick = user ? pVotes.find((v) => v.user_id === user.id)?.option_index : undefined;
 
             return (
-              <div key={post.id} className="surface-card p-5 space-y-4">
+              <div key={post.id} id={`post-${post.id}`} className={`surface-card p-5 space-y-4 ${highlightCls}`}>
                 {Header("POLL", "bg-rose-500/15 border-rose-400/30 text-rose-300")}
                 <div className="flex items-start gap-4">
                   {post.image_url && (
@@ -350,10 +385,9 @@ export function FeedStream({
             );
           }
 
-          // IMAGE CARD
           if (post.type === "image") {
             return (
-              <div key={post.id} className="surface-card p-5 space-y-3.5">
+              <div key={post.id} id={`post-${post.id}`} className={`surface-card p-5 space-y-3.5 ${highlightCls}`}>
                 {Header("IMAGE", "bg-purple-500/15 border-purple-400/30 text-purple-300")}
                 {post.image_url && (
                   <img
@@ -371,7 +405,6 @@ export function FeedStream({
             );
           }
 
-          // MUSIC CARD (SINGLE OR ALBUM)
           if (post.type === "music") {
             const albumTracks = Array.isArray(post.album_tracks) ? post.album_tracks : [];
             const isAlbum = post.music_kind === "album" && albumTracks.length > 0;
@@ -379,7 +412,7 @@ export function FeedStream({
             const trackPct = singleActive && duration > 0 ? (progress / duration) * 100 : 0;
 
             return (
-              <div key={post.id} className="surface-card p-5 space-y-3.5">
+              <div key={post.id} id={`post-${post.id}`} className={`surface-card p-5 space-y-3.5 ${highlightCls}`}>
                 {Header(
                   isAlbum ? "ALBUM / EP" : post.tag || "SINGLE",
                   "bg-sky-400/10 border-sky-400/25 text-sky-300"
@@ -476,9 +509,8 @@ export function FeedStream({
             );
           }
 
-          // TEXT / QUESTION / DISCUSSION CARD
           return (
-            <div key={post.id} className="surface-card p-5 space-y-3">
+            <div key={post.id} id={`post-${post.id}`} className={`surface-card p-5 space-y-3 ${highlightCls}`}>
               {Header(
                 post.type === "question" ? "Question" : post.tag || "Post",
                 "bg-lime-400/10 border-lime-400/25 text-lime-300"

@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, Avatar, UsernameTag } from "./AuthContext";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
+import { SearchModal } from "./SearchModal";
 
 function TabIcon({ name, active }: { name: string; active: boolean }) {
   const cls = active ? "text-rose-400" : "text-zinc-500";
@@ -76,6 +77,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, profile, siteTheme, toggleSiteTheme, openAuth } = useAuth();
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const primaryTabs = [
     { href: "/", label: "Home", icon: "home" },
@@ -155,7 +170,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* Clicking Profile -> Opens YOUR Profile Page; Gear -> Opens Settings */}
       <div className="border-t border-white/[0.07] bg-[#08080a] p-3">
         {user ? (
           <div className="flex items-center justify-between gap-2">
@@ -208,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden md:block w-[232px] shrink-0 pb-[72px]">{SidebarContent}</aside>
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">
-        <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30">
+        <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30 gap-3">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenu(true)}
@@ -216,9 +230,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               Menu
             </button>
-            <span className="hidden sm:inline-block font-mono text-[11px] text-zinc-500 tracking-wider">
-              GONAUX // MUSIC ARCHIVE &amp; COMMUNITY
-            </span>
+
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#16161b] px-3 py-1.5 text-xs text-zinc-400 hover:border-white/25 hover:text-white transition"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">Search...</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -262,6 +284,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[780px]">{children}</div>
         </main>
       </div>
+
+      <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
 
       {mobileMenu && (
         <div className="fixed inset-0 z-50 flex md:hidden bg-black/75 backdrop-blur-sm">

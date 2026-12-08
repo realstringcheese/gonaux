@@ -2,47 +2,58 @@
 
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { useAuth, Avatar, UserProfile } from "../../components/AuthContext";
+import { useAuth, Avatar, UsernameTag, UserProfile } from "../../components/AuthContext";
 
 interface ModPost {
   id: string;
   username: string;
   title: string;
   type: string;
+  is_public?: boolean;
   created_at: string;
-}
-
-interface ModPoll {
-  id: string;
-  title: string;
-  artist: string;
 }
 
 interface ModFolder {
   id: string;
   title: string;
+  artist: string;
   username: string;
+}
+
+interface Announcement {
+  id: string;
+  text: string;
+  link: string | null;
+  created_at: string;
 }
 
 export default function AdminPage() {
   const { user, profile, loading } = useAuth();
   const [members, setMembers] = useState<UserProfile[]>([]);
   const [posts, setPosts] = useState<ModPost[]>([]);
-  const [polls, setPolls] = useState<ModPoll[]>([]);
   const [folders, setFolders] = useState<ModFolder[]>([]);
-  const [tab, setTab] = useState<"members" | "posts" | "polls" | "folders">("members");
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [tab, setTab] = useState<"ticker" | "members" | "posts" | "folders">("ticker");
+
+  const [tickerText, setTickerText] = useState("");
+  const [tickerLink, setTickerLink] = useState("/feed");
+  const [addingTicker, setAddingTicker] = useState(false);
 
   const loadModData = async () => {
-    const [{ data: m }, { data: p }, { data: pl }, { data: fl }] = await Promise.all([
+    const [{ data: m }, { data: p }, { data: fl }, { data: ann }] = await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(60),
-      supabase.from("feed_posts").select("id, username, title, type, created_at").order("created_at", { ascending: false }).limit(40),
-      supabase.from("polls").select("id, title, artist").order("created_at", { ascending: false }),
-      supabase.from("fan_folders").select("id, title, username").order("created_at", { ascending: false }),
+      supabase
+        .from("feed_posts")
+        .select("id, username, title, type, is_public, created_at")
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase.from("fan_folders").select("id, title, artist, username").order("created_at", { ascending: false }),
+      supabase.from("announcements").select("*").order("created_at", { ascending: false }),
     ]);
     if (m) setMembers(m as UserProfile[]);
     if (p) setPosts(p as ModPost[]);
-    if (pl) setPolls(pl as ModPoll[]);
     if (fl) setFolders(fl as ModFolder[]);
+    if (ann) setAnnouncements(ann as Announcement[]);
   };
 
   useEffect(() => {
@@ -61,6 +72,25 @@ export default function AdminPage() {
       </div>
     );
   }
+
+  const addAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tickerText.trim() || addingTicker) return;
+    setAddingTicker(true);
+    const { data } = await supabase
+      .from("announcements")
+      .insert({ text: tickerText.trim(), link: tickerLink.trim() || "/feed" })
+      .select()
+      .single();
+    if (data) setAnnouncements((prev) => [data as Announcement, ...prev]);
+    setTickerText("");
+    setAddingTicker(false);
+  };
+
+  const deleteAnnouncement = async (id: string) => {
+    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+    await supabase.from("announcements").delete().eq("id", id);
+  };
 
   const toggleBan = async (m: UserProfile) => {
     if (m.id === user.id) return;
@@ -93,9 +123,9 @@ export default function AdminPage() {
 
       <div className="flex gap-2 overflow-x-auto">
         {[
+          { id: "ticker", label: `Home Ticker (${announcements.length})` },
           { id: "members", label: `Members (${members.length})` },
-          { id: "posts", label: `Feed Posts (${posts.length})` },
-          { id: "polls", label: `Polls (${polls.length})` },
+          { id: "posts", label: `All Posts (${posts.length})` },
           { id: "folders", label: `Fan Folders (${folders.length})` },
         ].map((t) => (
           <button
@@ -110,6 +140,65 @@ export default function AdminPage() {
         ))}
       </div>
 
+      {tab === "ticker" && (
+        <div className="space-y-4">
+          <form onSubmit={addAnnouncement} className="surface-card p-5 space-y-3">
+            <h2 className="text-sm font-bold text-white">Add Live Home Ticker Alert</h2>
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={tickerText}
+              onChange={(e) => setTickerText(e.target.value)}
+              placeholder="e.g. New Slayr poll live — rate it 1-10"
+              className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none"
+            />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <select
+                value={tickerLink}
+                onChange={(e) => setTickerLink(e.target.value)}
+                className="rounded-xl border border-white/10 bg-[#0b0b0e] px-3 py-2 text-xs text-white"
+              >
+                <option value="/feed">Link to: Main Feed</option>
+                <option value="/music">Link to: Polls &amp; Music</option>
+                <option value="/vault">Link to: Music Folders</option>
+                <option value="/chat">Link to: Community Chat</option>
+              </select>
+              <button
+                type="submit"
+                disabled={addingTicker}
+                className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
+              >
+                {addingTicker ? "Adding..." : "Add to Home Ticker"}
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-2">
+            {announcements.length === 0 ? (
+              <div className="surface-card p-6 text-center text-xs text-zinc-400">
+                No custom ticker alerts yet. Default alerts show until you add some here.
+              </div>
+            ) : (
+              announcements.map((a) => (
+                <div key={a.id} className="surface-card p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">{a.text}</p>
+                    <p className="font-mono text-[10px] text-sky-400">{a.link || "/feed"}</p>
+                  </div>
+                  <button
+                    onClick={() => deleteAnnouncement(a.id)}
+                    className="rounded-lg border border-rose-500/30 px-3 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
       {tab === "members" && (
         <div className="space-y-2.5">
           {members.map((m) => (
@@ -118,7 +207,7 @@ export default function AdminPage() {
                 <Avatar url={m.avatar_url} name={m.username} size="sm" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-white truncate">@{m.username}</span>
+                    <UsernameTag username={m.username} isAdmin={m.is_admin} nameColor={m.name_color} />
                     {m.is_admin && (
                       <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-[9px] text-rose-300">
                         ADMIN
@@ -165,7 +254,9 @@ export default function AdminPage() {
             <div key={p.id} className="surface-card p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white truncate">{p.title}</p>
-                <p className="text-[11px] text-zinc-400">@{p.username} • {p.type}</p>
+                <p className="text-[11px] text-zinc-400">
+                  @{p.username} • {p.type} {p.is_public === false ? "• PRIVATE" : ""}
+                </p>
               </div>
               <button
                 onClick={async () => {
@@ -181,35 +272,13 @@ export default function AdminPage() {
         </div>
       )}
 
-      {tab === "polls" && (
-        <div className="space-y-2.5">
-          {polls.map((pl) => (
-            <div key={pl.id} className="surface-card p-3.5 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold text-white">{pl.title}</p>
-                <p className="text-[11px] text-zinc-400">{pl.artist}</p>
-              </div>
-              <button
-                onClick={async () => {
-                  await supabase.from("polls").delete().eq("id", pl.id);
-                  setPolls((prev) => prev.filter((x) => x.id !== pl.id));
-                }}
-                className="rounded-lg border border-rose-500/30 px-3 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15"
-              >
-                Delete Poll
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
       {tab === "folders" && (
         <div className="space-y-2.5">
           {folders.map((f) => (
             <div key={f.id} className="surface-card p-3.5 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-white">{f.title}</p>
-                <p className="text-[11px] text-zinc-400">@{f.username}</p>
+                <p className="text-[11px] text-zinc-400">@{f.username} • {f.artist}</p>
               </div>
               <button
                 onClick={async () => {

@@ -96,13 +96,17 @@ export function UsernameTag({
 }
 
 function buildFallbackProfile(u: User): UserProfile {
-  const raw = (u.user_metadata?.username as string) || `user_${u.id.slice(0, 5)}`;
+  const raw =
+    (u.user_metadata?.username as string) ||
+    (u.user_metadata?.preferred_username as string) ||
+    (u.user_metadata?.full_name as string) ||
+    `user_${u.id.slice(0, 5)}`;
   let clean = raw.toLowerCase().replace(/[^a-z0-9_.]/g, "") || `user_${u.id.slice(0, 5)}`;
   if (RESERVED_NAMES.includes(clean)) clean = `${clean}_${u.id.slice(0, 4)}`;
   return {
     id: u.id,
-    username: clean,
-    avatar_url: null,
+    username: clean.slice(0, 20),
+    avatar_url: (u.user_metadata?.avatar_url as string) || (u.user_metadata?.picture as string) || null,
     banner_url: null,
     bio: "",
     fav_artist: "",
@@ -165,10 +169,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .ilike("username", fallback.username)
         .maybeSingle();
 
-      const uniqueName = taken ? `${fallback.username}_${u.id.slice(0, 4)}` : fallback.username;
+      const uniqueName = taken ? `${fallback.username}_${u.id.slice(0, 4)}`.slice(0, 20) : fallback.username;
       const { data: created } = await supabase
         .from("profiles")
-        .upsert({ id: u.id, username: uniqueName })
+        .upsert({
+          id: u.id,
+          username: uniqueName,
+          avatar_url: fallback.avatar_url,
+        })
         .select()
         .maybeSingle();
 
@@ -214,6 +222,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data?.username) {
       router.push(`/u/${encodeURIComponent(data.username)}`);
     }
+  };
+
+  const signInWithOAuth = async (provider: "google" | "discord") => {
+    setAuthError("");
+    if (!isSupabaseConfigured) {
+      setAuthError("Supabase keys aren't active in this build.");
+      return;
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: `${window.location.origin}/` },
+    });
+    if (error) setAuthError(error.message);
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -302,8 +323,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       {authOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-[#141418] border border-white/12 rounded-2xl p-6 sm:p-7 shadow-2xl">
-            <div className="flex items-start justify-between mb-5">
+          <div className="w-full max-w-md bg-[#141418] border border-white/12 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between">
               <div>
                 <span className="font-mono text-[10px] uppercase tracking-widest text-rose-400">
                   gonaux // access
@@ -317,7 +338,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 bg-[#0b0b0e] p-1 rounded-xl border border-white/[0.06] mb-5">
+            {/* 1-Tap Social Sign In */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => signInWithOAuth("google")}
+                className="flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-[#0b0b0e] py-2.5 text-xs font-semibold text-white hover:border-white/30 transition"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
+                </svg>
+                Google
+              </button>
+              <button
+                type="button"
+                onClick={() => signInWithOAuth("discord")}
+                className="flex items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-500/15 py-2.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 transition"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.49 0 12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.67 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.12c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.24.2.37.29a.08.08 0 0 1-.01.12c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.83 19.83 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" />
+                </svg>
+                Discord
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="h-[1px] flex-1 bg-white/10" />
+              <span className="font-mono text-[10px] uppercase text-zinc-500">or with email</span>
+              <span className="h-[1px] flex-1 bg-white/10" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 bg-[#0b0b0e] p-1 rounded-xl border border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => { setMode("signup"); setAuthError(""); setAuthInfo(""); setHandle(""); }}
@@ -338,7 +389,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <form onSubmit={handleAuthSubmit} autoComplete="off" className="space-y-3.5">
+            <form onSubmit={handleAuthSubmit} autoComplete="off" className="space-y-3">
               {mode === "signup" && (
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Unique username</label>

@@ -84,6 +84,7 @@ export default function UserProfilePage() {
   const [followModal, setFollowModal] = useState<"followers" | "following" | null>(null);
   const [followUsers, setFollowUsers] = useState<UserProfile[]>([]);
   const [showCompose, setShowCompose] = useState(false);
+  const [copiedProfile, setCopiedProfile] = useState(false);
 
   const loadProfileData = async () => {
     setLoading(true);
@@ -315,6 +316,16 @@ export default function UserProfilePage() {
                 >
                   {isFollowing ? "Following" : "Follow"}
                 </button>
+                <button
+  onClick={() => {
+    navigator.clipboard?.writeText(`${window.location.origin}/u/${target.username}`).catch(() => {});
+    setCopiedProfile(true);
+    setTimeout(() => setCopiedProfile(false), 2000);
+  }}
+  className="rounded-xl border border-white/15 bg-[#0b0b0e] px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition"
+>
+  {copiedProfile ? "✓ Copied" : "↗ Share"}
+</button>
               )}
             </div>
           </div>

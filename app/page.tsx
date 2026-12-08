@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
-import { useAuth, Avatar } from "../components/AuthContext";
+import { useAuth, Avatar, UsernameTag } from "../components/AuthContext";
 
 const EQ_BARS = [
   { h: "38%", color: "bg-rose-400", delay: "0ms" },
@@ -24,20 +24,36 @@ const EQ_BARS = [
   { h: "48%", color: "bg-purple-400", delay: "310ms" },
 ];
 
+interface TickerItem {
+  text: string;
+  link: string;
+}
+
 export default function HomePage() {
   const { user, profile, openAuth } = useAuth();
-  const [latestPoll, setLatestPoll] = useState<{ title: string; artist: string } | null>(null);
+  const [announcements, setAnnouncements] = useState<TickerItem[]>([]);
+  const [latestPoll, setLatestPoll] = useState<{ id: string; title: string } | null>(null);
   const [latestMsg, setLatestMsg] = useState<{ username: string; content: string } | null>(null);
 
   useEffect(() => {
     supabase
-      .from("polls")
-      .select("title, artist")
+      .from("announcements")
+      .select("text, link")
+      .order("created_at", { ascending: false })
+      .then(({ data }) => {
+        if (data) setAnnouncements(data as TickerItem[]);
+      });
+
+    supabase
+      .from("feed_posts")
+      .select("id, title")
+      .eq("type", "poll")
+      .eq("is_public", true)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle()
       .then(({ data }) => {
-        if (data) setLatestPoll(data as { title: string; artist: string });
+        if (data) setLatestPoll(data as { id: string; title: string });
       });
 
     supabase
@@ -52,23 +68,33 @@ export default function HomePage() {
       });
   }, []);
 
-  const tickerItems = [
-    "WLR v1 & 16*29 Local Files Ready in Music Folders",
-    latestPoll ? `Live Poll: ${latestPoll.title} — ${latestPoll.artist}` : "Mod Drop Polls Open",
-    latestMsg ? `@${latestMsg.username}: "${latestMsg.content}"` : "Community Chat Live Now",
-    "Share Your Beats & Original Tracks in Polls & Drops",
+  const tickerItems: TickerItem[] = [
+    ...announcements,
+    ...(announcements.length === 0
+      ? [{ text: "WLR v1 & 16*29 Local Files Ready in Music Folders", link: "/vault" }]
+      : []),
+    latestPoll
+      ? { text: `Live Poll: ${latestPoll.title}`, link: `/feed?post=${latestPoll.id}` }
+      : { text: "Drop Polls & Creator Music Open", link: "/music" },
+    latestMsg
+      ? { text: `@${latestMsg.username}: "${latestMsg.content}"`, link: "/chat" }
+      : { text: "Community Chat Live Now", link: "/chat" },
   ];
 
   return (
     <div className="relative space-y-7 py-2">
-      {/* Moving Live Community Ticker */}
+      {/* Live Admin-Editable Community Ticker */}
       <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#141418]/90 py-2">
         <div className="animate-ticker whitespace-nowrap font-mono text-[11px] text-zinc-300">
           {[...tickerItems, ...tickerItems].map((item, i) => (
-            <span key={i} className="inline-flex items-center gap-3 mx-5">
+            <Link
+              key={i}
+              href={item.link || "/feed"}
+              className="inline-flex items-center gap-3 mx-5 hover:text-white transition"
+            >
               <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-              <span>{item}</span>
-            </span>
+              <span>{item.text}</span>
+            </Link>
           ))}
         </div>
       </div>
@@ -132,7 +158,13 @@ export default function HomePage() {
               </div>
               <div className="flex flex-col items-center gap-2">
                 <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
-                  Welcome back, @{profile?.username || "member"}
+                  Welcome back,{" "}
+                  <UsernameTag
+                    username={profile?.username || "member"}
+                    isAdmin={profile?.is_admin}
+                    nameColor={profile?.name_color}
+                    className="font-bold"
+                  />
                 </h1>
                 {profile?.is_admin && (
                   <Link
