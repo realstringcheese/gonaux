@@ -6,6 +6,17 @@ import { useAuth, Avatar, UsernameTag, UserProfile } from "./AuthContext";
 import { usePlayer } from "./MusicPlayer";
 import { useToast } from "./ToastContext";
 
+interface ChatPollOption {
+  index: number;
+  label: string;
+}
+
+interface ChatPollVote {
+  message_id: string;
+  user_id: string;
+  option_index: number;
+}
+
 interface Message {
   id: string;
   channel: string;
@@ -15,6 +26,7 @@ interface Message {
   reply_to_id?: string | null;
   reply_username?: string | null;
   reply_preview?: string | null;
+  poll_options?: ChatPollOption[];
   is_pinned?: boolean;
   created_at: string;
 }
@@ -25,6 +37,7 @@ export function ChatWidget() {
   const { showToast } = useToast();
 
   const [messages, setMessages] = useState<Message[]>([]);
+  const [pollVotes, setPollVotes] = useState<ChatPollVote[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
   const [input, setInput] = useState("");
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
@@ -32,6 +45,11 @@ export function ChatWidget() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState("");
+
+  // Inline Chat Poll Creator
+  const [showPollBox, setShowPollBox] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollChoices, setPollChoices] = useState(["", ""]);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const presenceKeyRef = useRef(Math.random().toString(36).slice(2, 10));
@@ -52,19 +70,22 @@ export function ChatWidget() {
   useEffect(() => {
     let active = true;
 
-    supabase
-      .from("messages")
-      .select("*")
-      .eq("channel", "general")
-      .order("created_at", { ascending: true })
-      .limit(100)
-      .then(({ data }) => {
-        if (!active) return;
-        const list = (data as Message[]) || [];
-        setMessages(list);
-        setLoading(false);
-        loadProfilesFor(list.map((m) => m.user_id));
-      });
+    Promise.all([
+      supabase
+        .from("messages")
+        .select("*")
+        .eq("channel", "general")
+        .order("created_at", { ascending: true })
+        .limit(100),
+      supabase.from("chat_poll_votes").select("message_id, user_id, option_index"),
+    ]).then(([{ data }, { data: pvData }]) => {
+      if (!active) return;
+      const list = (data as Message[]) || [];
+      setMessages(list);
+      setPollVotes((pvData as ChatPollVote[]) || []);
+      setLoading(false);
+      loadProfilesFor(list.map((m) => m.user_id));
+    });
 
     const channel = supabase.channel("main-community-chat", {
       config: { presence: { key: user?.id || presenceKeyRef.current } },
@@ -92,6 +113,18 @@ export function ChatWidget() {
         const deletedId = (payload.old as { id?: string })?.id;
         if (deletedId) setMessages((prev) => prev.filter((m) => m.id !== deletedId));
       })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "chat_poll_votes" },
+        (payload) => {
+          const v = payload.new as ChatPollVote;
+          if (!v?.message_id) return;
+          setPollVotes((prev) => [
+            ...prev.filter((x) => !(x.message_id === v.message_id && x.user_id === v.user_id)),
+            v,
+          ]);
+        }
+      )
       .on("presence", { event: "sync" }, () => {
         const state = channel.presenceState();
         setOnlineCount(Math.max(1, Object.keys(state).length));
@@ -148,6 +181,58 @@ export function ChatWidget() {
     setSending(false);
   };
 
+  const sendChatPoll = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return openAuth();
+    if (profile?.is_banned) return;
+    const cleanChoices = pollChoices.map((c) => c.trim()).filter(Boolean);
+    if (!pollQuestion.trim() || cleanChoices.length < 2) {
+      setSendErr("Polls need a question and at least 2 options.");
+      return;
+    }
+
+    setSending(true);
+    setSendErr("");
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({
+        channel: "general",
+        user_id: user.id,
+        username: profile?.username || "listener",
+        content: pollQuestion.trim(),
+        poll_options: cleanChoices.map((label, index) => ({ index, label })),
+      })
+      .select()
+      .single();
+
+    if (error) {
+      setSendErr("Could not post poll.");
+    } else if (data) {
+      setPollQuestion("");
+      setPollChoices(["", ""]);
+      setShowPollBox(false);
+      const sent = data as Message;
+      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+      if (profile) setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
+      showToast("Chat poll posted!");
+    }
+    setSending(false);
+  };
+
+  const castChatPollVote = async (messageId: string, optionIndex: number) => {
+    if (!user) return openAuth();
+    setPollVotes((prev) => [
+      ...prev.filter((v) => !(v.message_id === messageId && v.user_id === user.id)),
+      { message_id: messageId, user_id: user.id, option_index: optionIndex },
+    ]);
+    await supabase
+      .from("chat_poll_votes")
+      .upsert(
+        { message_id: messageId, user_id: user.id, option_index: optionIndex },
+        { onConflict: "message_id,user_id" }
+      );
+  };
+
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     await postChatText(input);
@@ -195,14 +280,11 @@ export function ChatWidget() {
           <span className="h-2.5 w-2.5 rounded-full bg-lime-400 animate-pulse" />
           <span className="text-sm font-bold text-white">Live Community Chat</span>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="rounded-full bg-lime-400/10 border border-lime-400/25 px-2.5 py-0.5 text-xs font-semibold text-lime-300">
-            {onlineCount} Online
-          </span>
-        </div>
+        <span className="rounded-full bg-lime-400/10 border border-lime-400/25 px-2.5 py-0.5 text-xs font-semibold text-lime-300">
+          {onlineCount} Online
+        </span>
       </div>
 
-      {/* Pinned Mod Message */}
       {pinnedMsg && (
         <div className="border-b border-white/[0.08] bg-rose-500/[0.08] px-4 py-2 flex items-center justify-between gap-3">
           <div className="min-w-0 text-xs">
@@ -210,10 +292,7 @@ export function ChatWidget() {
             <span className="text-zinc-200 truncate">{pinnedMsg.content}</span>
           </div>
           {profile?.is_admin && (
-            <button
-              onClick={() => togglePin(pinnedMsg)}
-              className="text-xs font-semibold text-rose-300 hover:underline shrink-0"
-            >
+            <button onClick={() => togglePin(pinnedMsg)} className="text-xs font-semibold text-rose-300 hover:underline shrink-0">
               Unpin
             </button>
           )}
@@ -226,7 +305,7 @@ export function ChatWidget() {
         ) : messages.length === 0 ? (
           <div className="text-center py-12 space-y-1">
             <p className="text-sm font-semibold text-white">Chat is open</p>
-            <p className="text-xs text-zinc-500">Say hi or drop what you&apos;re listening to.</p>
+            <p className="text-xs text-zinc-500">Say hi, drop a track, or start a chat poll.</p>
           </div>
         ) : (
           messages.map((msg) => {
@@ -238,6 +317,10 @@ export function ChatWidget() {
               hour: "2-digit",
               minute: "2-digit",
             });
+
+            const pollOpts = Array.isArray(msg.poll_options) ? msg.poll_options : [];
+            const msgVotes = pollOpts.length > 0 ? pollVotes.filter((v) => v.message_id === msg.id) : [];
+            const myPick = user ? msgVotes.find((v) => v.user_id === user.id)?.option_index : undefined;
 
             return (
               <div
@@ -281,24 +364,48 @@ export function ChatWidget() {
                       )}
                       <span className="text-[11px] font-medium text-zinc-500">{time}</span>
                     </div>
+
                     <p className="text-sm text-zinc-200 break-words leading-snug mt-0.5">{msg.content}</p>
+
+                    {pollOpts.length > 0 && (
+                      <div className="mt-2 max-w-sm space-y-1.5 rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-2.5">
+                        {pollOpts.map((opt) => {
+                          const count = msgVotes.filter((v) => v.option_index === opt.index).length;
+                          const pct = msgVotes.length > 0 ? Math.round((count / msgVotes.length) * 100) : 0;
+                          return (
+                            <button
+                              key={opt.index}
+                              type="button"
+                              onClick={() => castChatPollVote(msg.id, opt.index)}
+                              className={`relative w-full h-8 rounded-lg overflow-hidden border text-left px-3 flex items-center justify-between transition ${
+                                myPick === opt.index ? "border-sky-400/75" : "border-white/[0.07] hover:border-white/20"
+                              } bg-[#141418]`}
+                            >
+                              <div
+                                className="absolute inset-y-0 left-0 bg-sky-400/20 transition-all duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                              <span className="relative z-10 text-xs font-semibold text-white">{opt.label}</span>
+                              <span className="relative z-10 text-xs font-semibold text-zinc-300 tabular-nums">
+                                {pct}% ({count})
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <p className="text-[11px] text-zinc-500 px-1">{msgVotes.length} vote(s)</p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="opacity-0 group-hover:opacity-100 flex items-center gap-2 shrink-0 transition">
                   {user && !profile?.is_banned && (
-                    <button
-                      onClick={() => setReplyingTo(msg)}
-                      className="text-xs font-semibold text-zinc-400 hover:text-sky-400"
-                    >
+                    <button onClick={() => setReplyingTo(msg)} className="text-xs font-semibold text-zinc-400 hover:text-sky-400">
                       Reply
                     </button>
                   )}
                   {profile?.is_admin && (
-                    <button
-                      onClick={() => togglePin(msg)}
-                      className="text-xs font-semibold text-zinc-400 hover:text-white"
-                    >
+                    <button onClick={() => togglePin(msg)} className="text-xs font-semibold text-zinc-400 hover:text-white">
                       {msg.is_pinned ? "Unpin" : "Pin"}
                     </button>
                   )}
@@ -311,11 +418,7 @@ export function ChatWidget() {
                     </button>
                   )}
                   {canDelete && (
-                    <button
-                      onClick={() => deleteMessage(msg.id)}
-                      title="Delete message"
-                      className="text-xs text-zinc-500 hover:text-rose-400 px-1"
-                    >
+                    <button onClick={() => deleteMessage(msg.id)} title="Delete message" className="text-xs text-zinc-500 hover:text-rose-400 px-1">
                       ✕
                     </button>
                   )}
@@ -326,6 +429,57 @@ export function ChatWidget() {
         )}
         <div ref={bottomRef} />
       </div>
+
+      {/* Inline Chat Poll Composer */}
+      {showPollBox && user && !profile?.is_banned && (
+        <form onSubmit={sendChatPoll} className="border-t border-white/[0.08] bg-[#141418] p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-sky-400">New Chat Poll</span>
+            <button type="button" onClick={() => setShowPollBox(false)} className="text-xs text-zinc-400 hover:text-white">
+              Cancel
+            </button>
+          </div>
+          <input
+            type="text"
+            maxLength={120}
+            value={pollQuestion}
+            onChange={(e) => setPollQuestion(e.target.value)}
+            placeholder="Ask a question..."
+            className="w-full rounded-lg border border-white/10 bg-[#0b0b0e] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            {pollChoices.map((c, idx) => (
+              <input
+                key={idx}
+                type="text"
+                maxLength={50}
+                value={c}
+                onChange={(e) => {
+                  const next = [...pollChoices];
+                  next[idx] = e.target.value;
+                  setPollChoices(next);
+                }}
+                placeholder={`Option ${idx + 1}`}
+                className="rounded-lg border border-white/10 bg-[#0b0b0e] px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
+              />
+            ))}
+          </div>
+          <div className="flex items-center justify-between pt-1">
+            {pollChoices.length < 4 ? (
+              <button
+                type="button"
+                onClick={() => setPollChoices([...pollChoices, ""])}
+                className="text-xs font-semibold text-zinc-400 hover:text-white"
+              >
+                + Add option
+              </button>
+            ) : <span />}
+            <button type="submit" disabled={sending} className="rounded-lg bg-white px-4 py-1.5 text-xs font-bold text-black">
+              Post Poll
+            </button>
+          </div>
+        </form>
+      )}
 
       <form onSubmit={sendMessage} className="border-t border-white/[0.08] p-3 bg-[#0b0b0e] space-y-2">
         {replyingTo && (
@@ -350,8 +504,17 @@ export function ChatWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={profile?.is_banned ? "Account suspended" : "Message the community (@name to mention)..."}
-              className="flex-1 min-w-[180px] rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-white/35 focus:outline-none disabled:opacity-50"
+              className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-white/35 focus:outline-none disabled:opacity-50"
             />
+            {!profile?.is_banned && (
+              <button
+                type="button"
+                onClick={() => setShowPollBox((v) => !v)}
+                className="rounded-xl border border-white/15 bg-[#141418] px-3 py-2.5 text-xs font-semibold text-zinc-300 hover:text-white transition"
+              >
+                + Poll
+              </button>
+            )}
             {currentTrack && !profile?.is_banned && (
               <button
                 type="button"

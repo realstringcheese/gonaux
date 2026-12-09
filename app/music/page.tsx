@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { useAuth, Avatar, UsernameTag, UserProfile } from "../../components/AuthContext";
 import { usePlayer, Track } from "../../components/MusicPlayer";
@@ -19,10 +20,11 @@ interface PollOption {
   label: string;
 }
 
-interface MusicOrPollPost {
+interface OfficialPost {
   id: string;
   type: "poll" | "music";
   music_kind?: "single" | "album";
+  music_category?: string | null;
   user_id: string;
   username: string;
   title: string;
@@ -71,7 +73,7 @@ export default function MusicPage() {
   const { currentTrack, isPlaying, playTrack } = usePlayer();
   const { showToast } = useToast();
 
-  const [posts, setPosts] = useState<MusicOrPollPost[]>([]);
+  const [posts, setPosts] = useState<OfficialPost[]>([]);
   const [pollVotes, setPollVotes] = useState<FeedPollVote[]>([]);
   const [likes, setLikes] = useState<PostLike[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -87,8 +89,8 @@ export default function MusicPage() {
         supabase
           .from("feed_posts")
           .select("*")
-          .in("type", ["poll", "music"])
           .eq("is_public", true)
+          .or("type.eq.poll,and(type.eq.music,music_category.eq.official)")
           .order("created_at", { ascending: false }),
         supabase.from("feed_poll_votes").select("poll_post_id, user_id, option_index"),
         supabase.from("post_likes").select("user_id, post_id"),
@@ -96,7 +98,7 @@ export default function MusicPage() {
         user ? supabase.from("saved_posts").select("post_id").eq("user_id", user.id) : Promise.resolve({ data: [] }),
       ]);
 
-    const list = (pData as MusicOrPollPost[]) || [];
+    const list = (pData as OfficialPost[]) || [];
     setPosts(list);
     setPollVotes((pvData as FeedPollVote[]) || []);
     setLikes((lData as PostLike[]) || []);
@@ -172,40 +174,47 @@ export default function MusicPage() {
   };
 
   const polls = posts.filter((p) => p.type === "poll");
-  const tracks = posts.filter((p) => p.type === "music");
+  const drops = posts.filter((p) => p.type === "music");
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wide text-rose-400">
-            Ratings &amp; Creator Drops
+            Official Releases &amp; Admin Polls
           </span>
-          <h1 className="text-2xl font-bold text-white mt-0.5">Polls &amp; Music</h1>
+          <h1 className="text-2xl font-bold text-white mt-0.5">Drops &amp; Polls</h1>
+          <p className="text-xs text-zinc-400 mt-1">
+            Official album polls and mainstream drops posted by admins. Sharing your own music?{" "}
+            <Link href="/promo" className="text-sky-400 hover:underline font-semibold">
+              Go to Fan Music →
+            </Link>
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          {profile?.is_admin && (
+
+        {profile?.is_admin && (
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setComposerTab(composerTab === "poll" ? null : "poll")}
               className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 transition"
             >
               {composerTab === "poll" ? "Cancel" : "+ New Poll"}
             </button>
-          )}
-          {!profile?.is_banned && (
             <button
-              onClick={() => (user ? setComposerTab(composerTab === "music" ? null : "music") : openAuth())}
+              onClick={() => setComposerTab(composerTab === "music" ? null : "music")}
               className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
             >
-              {composerTab === "music" ? "Cancel" : "+ Drop Single / Album"}
+              {composerTab === "music" ? "Cancel" : "+ Post Mainstream Drop"}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      {composerTab && (
+      {composerTab && profile?.is_admin && (
         <PostComposer
           defaultTab={composerTab}
+          musicCategory="official"
+          allowedTabs={[composerTab]}
           onCreated={() => {
             setComposerTab(null);
             showToast("Published!");
@@ -220,10 +229,10 @@ export default function MusicPage() {
       ) : (
         <>
           <section className="space-y-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Drop Polls</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Official Polls</h2>
             {polls.length === 0 ? (
               <div className="surface-card p-6 text-center text-xs text-zinc-400">
-                No polls live yet. Mods can launch one with &ldquo;+ New Poll&rdquo;.
+                No official polls live yet.
               </div>
             ) : (
               polls.map((poll) => {
@@ -299,13 +308,13 @@ export default function MusicPage() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Singles &amp; Albums</h2>
-            {tracks.length === 0 ? (
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Mainstream Drops</h2>
+            {drops.length === 0 ? (
               <div className="surface-card p-6 text-center text-xs text-zinc-400">
-                No tracks or albums uploaded yet.
+                No mainstream drops posted yet.
               </div>
             ) : (
-              tracks.map((tr) => {
+              drops.map((tr) => {
                 const p = profilesMap[tr.user_id];
                 const name = p?.username || tr.username;
                 const albumTracks = Array.isArray(tr.album_tracks) ? tr.album_tracks : [];
@@ -336,8 +345,8 @@ export default function MusicPage() {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <span className="text-xs font-semibold text-sky-400">
-                            {isAlbum ? "Album / EP" : tr.tag || "Single"}
+                          <span className="text-xs font-semibold text-rose-300">
+                            {isAlbum ? "Official Album Drop" : tr.tag || "Official Drop"}
                           </span>
                           <h3 className="text-base font-bold text-white truncate">{tr.title}</h3>
                           <button onClick={() => openMember(tr.user_id, name)} className="flex items-center gap-1.5 mt-0.5">
@@ -364,7 +373,7 @@ export default function MusicPage() {
                         >
                           {isSaved ? "Saved" : "Save"}
                         </button>
-                        {(user?.id === tr.user_id || profile?.is_admin) && (
+                        {profile?.is_admin && (
                           <button onClick={() => deletePost(tr.id)} className="text-xs text-zinc-500 hover:text-rose-400 px-1">
                             ✕
                           </button>

@@ -51,6 +51,15 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
       </svg>
     );
   }
+  if (name === "promo") {
+    return (
+      <svg {...common}>
+        <path d="M9 18V5l12-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+    );
+  }
   if (name === "chat") {
     return (
       <svg {...common}>
@@ -103,8 +112,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const primaryTabs = [
     { href: "/", label: "Home", icon: "home" },
     { href: "/feed", label: "Main Feed", icon: "feed" },
+    { href: "/music", label: "Drops & Polls", icon: "music" },
+    { href: "/promo", label: "Fan Music", icon: "promo" },
     { href: "/vault", label: "Music Folders", icon: "vault" },
-    { href: "/music", label: "Polls & Drops", icon: "music" },
     { href: "/chat", label: "Community Chat", icon: "chat", live: true },
     { href: "/settings", label: "Settings", icon: "settings" },
     { href: "/rules", label: "Rules & DMCA", icon: "rules" },
@@ -113,8 +123,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const feedCategories = [
     { href: "/feed?filter=all", label: "All Posts" },
-    { href: "/feed?filter=music", label: "Music" },
-    { href: "/feed?filter=poll", label: "Drop Polls" },
+    { href: "/feed?filter=music", label: "All Music" },
+    { href: "/feed?filter=poll", label: "Official Polls" },
     { href: "/feed?filter=image", label: "Images" },
     { href: "/feed?filter=discussion", label: "Text & Q&A" },
   ];
