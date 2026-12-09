@@ -13,7 +13,7 @@ const OFFICIAL_FOLDERS = [
     artist: "Playboi Carti",
     era: "2018–2019 Sessions",
     notes: "Official gonaux Drive folder — tagged MP3s ready for Spotify Local Files.",
-    driveUrl: "", // Paste your WLR v1 Google Drive link here
+    driveUrl: "https://drive.google.com/drive/u/7/folders/19QlT5sB6Hqc3j28zJdTV6_UmNb4udBLm",
   },
   {
     id: "16-29",
@@ -21,7 +21,7 @@ const OFFICIAL_FOLDERS = [
     artist: "Playboi Carti & Lil Uzi Vert",
     era: "Collaborative Sessions",
     notes: "Official gonaux Drive folder — cleanly tagged tracks for mobile & desktop sync.",
-    driveUrl: "", // Paste your 16*29 Google Drive link here
+    driveUrl: "https://drive.google.com/drive/u/7/folders/13Ou6k2IIFLgvjdnXO7tNwMC02XeYU_yy",
   },
 ];
 

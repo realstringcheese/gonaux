@@ -28,7 +28,7 @@ export default function RulesPage() {
         <p className="text-xs sm:text-sm text-zinc-400">
           If you are a copyright owner or authorized agent and believe a user-submitted link or
           upload infringes your work, contact an administrator on the site or email{" "}
-          <span className="text-white font-semibold">dmca@gonaux.com</span> and it will be
+          <span className="text-white font-semibold">gonaux.official@gmail.com</span> and it will be
           removed promptly.
         </p>
       </div>

@@ -412,7 +412,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     name="gonaux-handle-new"
                     autoComplete="off"
                     required
-                    placeholder="slayrfan"
+                    placeholder="username"
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
                     className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
