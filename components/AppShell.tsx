@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, Avatar, UsernameTag } from "./AuthContext";
+import { useToast } from "./ToastContext";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { SearchModal } from "./SearchModal";
+import { usePlayer } from "./MusicPlayer";
 
 function TabIcon({ name, active }: { name: string; active: boolean }) {
   const cls = active ? "text-rose-400" : "text-zinc-500";
@@ -92,9 +94,13 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, profile, siteTheme, toggleSiteTheme, openAuth } = useAuth();
+  const { user, profile, siteTheme, toggleSiteTheme, openAuth, signOut } = useAuth();
+  const { currentTrack } = usePlayer();
+  const { showToast } = useToast();
   const [mobileMenu, setMobileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,10 +109,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setSearchOpen((v) => !v);
       } else if (e.key === "Escape") {
         setSearchOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onClickOutside);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onClickOutside);
+    };
   }, []);
 
   const primaryTabs = [
@@ -239,7 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0e0e12]">
-      <aside className="hidden md:block w-[232px] shrink-0 pb-[72px]">{SidebarContent}</aside>
+      <aside className="hidden md:block w-[232px] shrink-0 ${currentTrack ? "pb-[72px]" : ""}">{SidebarContent}</aside>
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">
         <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30 gap-3">
@@ -283,7 +299,82 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <NotificationBell />
 
-            {!user && (
+            {user ? (
+              <div className="relative" ref={profileMenuRef}>
+                <button
+                  onClick={() => setProfileMenuOpen((v) => !v)}
+                  aria-label="Account menu"
+                  className="flex items-center rounded-full border border-white/15 hover:border-white/40 transition p-0.5 bg-[#16161b]"
+                >
+                  <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="sm" />
+                </button>
+
+                {profileMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-white/12 bg-[#141418] shadow-2xl z-50 overflow-hidden">
+                    <div className="border-b border-white/[0.08] px-4 py-3 flex items-center gap-3">
+                      <Avatar url={profile?.avatar_url} name={profile?.username || "member"} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <UsernameTag
+                            username={profile?.username || "member"}
+                            isAdmin={profile?.is_admin}
+                            nameColor={profile?.name_color}
+                            className="truncate text-xs font-bold"
+                          />
+                          {profile?.is_admin && (
+                            <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-300">
+                              ADMIN
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11px] text-zinc-400">
+                          {profile?.fav_artist || "gonaux member"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-1.5 space-y-0.5">
+                      <Link
+                        href={myProfileUrl}
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="block rounded-xl px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.06] hover:text-white transition"
+                      >
+                        View Profile
+                      </Link>
+                      <Link
+                        href="/settings"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="block rounded-xl px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.06] hover:text-white transition"
+                      >
+                        Edit Profile &amp; Settings
+                      </Link>
+                      {profile?.is_admin && (
+                        <Link
+                          href="/admin"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="block rounded-xl px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition"
+                        >
+                          Admin Panel
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="border-t border-white/[0.08] p-1.5">
+                      <button
+                        onClick={async () => {
+                          await signOut();
+                          setProfileMenuOpen(false);
+                          showToast("Signed out");
+                        }}
+                        className="w-full text-left rounded-xl px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 transition"
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
               <button
                 onClick={openAuth}
                 className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:bg-zinc-200 transition"
@@ -300,7 +391,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 pb-28">
+        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 ${currentTrack ? "pb-28" : "pb-10"}">
           <div className="mx-auto max-w-[780px]">{children}</div>
         </main>
       </div>
