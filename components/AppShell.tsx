@@ -255,7 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0e0e12]">
-      <aside className="hidden md:block w-[232px] shrink-0 ${currentTrack ? "pb-[72px]" : ""}">{SidebarContent}</aside>
+      <aside className={`hidden md:block w-[232px] shrink-0 ${currentTrack ? "pb-[72px]" : ""}`}>{SidebarContent}</aside>
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">
         <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30 gap-3">
@@ -391,7 +391,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 ${currentTrack ? "pb-28" : "pb-10"}">
+        <main className={`flex-1 overflow-y-auto px-4 sm:px-8 py-6 ${currentTrack ? "pb-28" : "pb-10"}`}>
           <div className="mx-auto max-w-[780px]">{children}</div>
         </main>
       </div>
