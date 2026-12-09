@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { useAuth, Avatar, UsernameTag, UserProfile } from "../../../components/AuthContext";
-import { usePlayer } from "../../../components/MusicPlayer";
+import { usePlayer, Track } from "../../../components/MusicPlayer";
+import { useToast } from "../../../components/ToastContext";
 import { MediaEmbed } from "../../../components/MediaEmbed";
 import { PostComments } from "../../../components/PostComments";
 import { PostComposer } from "../../../components/PostComposer";
@@ -66,25 +67,27 @@ export default function UserProfilePage() {
   const rawParam = Array.isArray(params?.username) ? params.username[0] : params?.username;
   const handle = decodeURIComponent(rawParam || "").toLowerCase();
 
-  const { user, profile: viewerProfile, openAuth } = useAuth();
+  const { user, profile: viewerProfile, openAuth, refreshProfile } = useAuth();
   const { currentTrack, isPlaying, playTrack } = usePlayer();
+  const { showToast } = useToast();
 
   const [target, setTarget] = useState<UserProfile | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [posts, setPosts] = useState<ProfilePost[]>([]);
+  const [savedPosts, setSavedPosts] = useState<ProfilePost[]>([]);
   const [pollVotes, setPollVotes] = useState<FeedPollVote[]>([]);
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
+  const [totalLikesReceived, setTotalLikesReceived] = useState(0);
   const [folders, setFolders] = useState<FanFolder[]>([]);
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [tab, setTab] = useState<"all" | "music" | "posts" | "folders">("all");
+  const [tab, setTab] = useState<"all" | "music" | "posts" | "folders" | "saved">("all");
   const [followModal, setFollowModal] = useState<"followers" | "following" | null>(null);
   const [followUsers, setFollowUsers] = useState<UserProfile[]>([]);
   const [showCompose, setShowCompose] = useState(false);
-  const [copiedProfile, setCopiedProfile] = useState(false);
 
   const loadProfileData = async () => {
     setLoading(true);
@@ -123,16 +126,33 @@ export default function UserProfilePage() {
 
     const postIds = postList.map((x) => x.id);
     if (postIds.length > 0) {
-      const [{ data: pvData }, { data: cData }] = await Promise.all([
+      const [{ data: pvData }, { data: cData }, { count: likeCount }] = await Promise.all([
         supabase.from("feed_poll_votes").select("poll_post_id, user_id, option_index").in("poll_post_id", postIds),
         supabase.from("post_comments").select("post_id").in("post_id", postIds),
+        supabase.from("post_likes").select("*", { count: "exact", head: true }).in("post_id", postIds),
       ]);
       setPollVotes((pvData as FeedPollVote[]) || []);
+      setTotalLikesReceived(likeCount || 0);
       const counts: Record<string, number> = {};
       ((cData as { post_id: string }[]) || []).forEach((c) => {
         counts[c.post_id] = (counts[c.post_id] || 0) + 1;
       });
       setCommentCounts(counts);
+    }
+
+    if (user?.id === p.id) {
+      const { data: savedRows } = await supabase
+        .from("saved_posts")
+        .select("post_id")
+        .eq("user_id", p.id)
+        .order("created_at", { ascending: false });
+      const sIds = ((savedRows as { post_id: string }[]) || []).map((r) => r.post_id);
+      if (sIds.length > 0) {
+        const { data: spData } = await supabase.from("feed_posts").select("*").in("id", sIds);
+        setSavedPosts((spData as ProfilePost[]) || []);
+      } else {
+        setSavedPosts([]);
+      }
     }
 
     setLoading(false);
@@ -143,7 +163,7 @@ export default function UserProfilePage() {
   }, [handle, user?.id]);
 
   if (loading) {
-    return <div className="py-16 text-center font-mono text-xs text-zinc-400">Loading profile...</div>;
+    return <div className="py-16 text-center text-xs font-medium text-zinc-400">Loading profile...</div>;
   }
 
   if (notFound || !target) {
@@ -151,7 +171,7 @@ export default function UserProfilePage() {
       <div className="surface-card p-10 text-center space-y-3">
         <h1 className="text-xl font-bold text-white">User not found</h1>
         <p className="text-xs text-zinc-400">No account exists for @{handle}.</p>
-        <Link href="/feed" className="inline-block text-xs text-sky-400 hover:underline">
+        <Link href="/feed" className="inline-block text-xs font-semibold text-sky-400 hover:underline">
           Back to Feed →
         </Link>
       </div>
@@ -179,6 +199,7 @@ export default function UserProfilePage() {
       setIsFollowing(true);
       setFollowersCount((c) => c + 1);
       await supabase.from("follows").insert({ follower_id: user.id, following_id: target.id });
+      showToast(`Following @${target.username}`);
     }
   };
 
@@ -206,6 +227,16 @@ export default function UserProfilePage() {
     const nextVal = target.show_follows === false;
     setTarget({ ...target, show_follows: nextVal });
     await supabase.from("profiles").update({ show_follows: nextVal }).eq("id", target.id);
+    showToast(`Follow lists set to ${nextVal ? "Public" : "Private"}`);
+  };
+
+  const togglePinPost = async (postId: string) => {
+    if (!isOwner) return;
+    const nextPin = target.pinned_post_id === postId ? null : postId;
+    setTarget({ ...target, pinned_post_id: nextPin });
+    await supabase.from("profiles").update({ pinned_post_id: nextPin }).eq("id", target.id);
+    await refreshProfile();
+    showToast(nextPin ? "Pinned to top of profile" : "Unpinned");
   };
 
   const togglePostVisibility = async (post: ProfilePost) => {
@@ -213,16 +244,19 @@ export default function UserProfilePage() {
     const nextPub = post.is_public === false;
     setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, is_public: nextPub } : p)));
     await supabase.from("feed_posts").update({ is_public: nextPub }).eq("id", post.id);
+    showToast(nextPub ? "Post is now Public" : "Post is now Private");
   };
 
   const deletePost = async (postId: string) => {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
     await supabase.from("feed_posts").delete().eq("id", postId);
+    showToast("Post deleted");
   };
 
   const deleteFolder = async (folderId: string) => {
     setFolders((prev) => prev.filter((f) => f.id !== folderId));
     await supabase.from("fan_folders").delete().eq("id", folderId);
+    showToast("Folder deleted");
   };
 
   const castPollVote = async (postId: string, optionIndex: number) => {
@@ -237,14 +271,28 @@ export default function UserProfilePage() {
         { poll_post_id: postId, user_id: user.id, option_index: optionIndex },
         { onConflict: "poll_post_id,user_id" }
       );
+    showToast("Vote locked!");
   };
 
-  const visiblePosts = posts.filter((p) => {
+  const rawVisible = (tab === "saved" ? savedPosts : posts).filter((p) => {
+    if (tab === "saved") return true;
     if (p.is_public === false && !isOwner && !isMod) return false;
     if (tab === "music") return p.type === "music";
     if (tab === "posts") return p.type !== "music";
     return true;
   });
+
+  // Put pinned post first in All tab
+  const visiblePosts =
+    tab === "all" && target.pinned_post_id
+      ? [...rawVisible].sort((a, b) =>
+          a.id === target.pinned_post_id ? -1 : b.id === target.pinned_post_id ? 1 : 0
+        )
+      : rawVisible;
+
+  const memberSince = target.created_at
+    ? new Date(target.created_at).toLocaleDateString([], { month: "short", year: "numeric" })
+    : "2026";
 
   return (
     <div className="space-y-6">
@@ -273,18 +321,23 @@ export default function UserProfilePage() {
                     className="text-xl sm:text-2xl font-bold"
                   />
                   {target.is_admin && (
-                    <span className="rounded bg-rose-500/20 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
+                    <span className="rounded bg-rose-500/20 border border-rose-400/30 px-2 py-0.5 text-[11px] font-bold text-rose-300">
                       ADMIN
                     </span>
                   )}
+                  {target.badge && (
+                    <span className="rounded bg-sky-400/15 border border-sky-400/30 px-2 py-0.5 text-[11px] font-bold text-sky-300">
+                      {target.badge}
+                    </span>
+                  )}
                   {target.is_banned && (
-                    <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-rose-400">
+                    <span className="rounded bg-zinc-800 px-2 py-0.5 text-[11px] font-bold text-rose-400">
                       BANNED
                     </span>
                   )}
                 </div>
                 {target.fav_artist && (
-                  <p className="font-mono text-xs text-zinc-400 mt-0.5">Spinning: {target.fav_artist}</p>
+                  <p className="text-xs font-medium text-zinc-400 mt-0.5">Spinning: {target.fav_artist}</p>
                 )}
               </div>
             </div>
@@ -321,12 +374,11 @@ export default function UserProfilePage() {
               <button
                 onClick={() => {
                   navigator.clipboard?.writeText(`${window.location.origin}/u/${target.username}`).catch(() => {});
-                  setCopiedProfile(true);
-                  setTimeout(() => setCopiedProfile(false), 2000);
+                  showToast("Profile link copied!");
                 }}
                 className="rounded-xl border border-white/15 bg-[#0b0b0e] px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition"
               >
-                {copiedProfile ? "✓ Copied" : "↗ Share"}
+                Share
               </button>
             </div>
           </div>
@@ -334,22 +386,23 @@ export default function UserProfilePage() {
           <p className="text-sm text-zinc-300 leading-relaxed">{target.bio || "No bio yet."}</p>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-3">
-            <div className="flex items-center gap-5 text-xs">
-              <button onClick={() => openFollowList("followers")} className="hover:underline text-zinc-300">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-300">
+              <button onClick={() => openFollowList("followers")} className="hover:underline">
                 <strong className="text-white">{followersCount}</strong> followers
               </button>
-              <button onClick={() => openFollowList("following")} className="hover:underline text-zinc-300">
+              <button onClick={() => openFollowList("following")} className="hover:underline">
                 <strong className="text-white">{followingCount}</strong> following
               </button>
-              {target.show_follows === false && (
-                <span className="font-mono text-[10px] text-zinc-500">Lists Private</span>
-              )}
+              <span>
+                <strong className="text-white">{totalLikesReceived}</strong> likes
+              </span>
+              <span className="text-zinc-500">Joined {memberSince}</span>
             </div>
 
             {isOwner && (
               <button
                 onClick={togglePrivacySetting}
-                className="font-mono text-[11px] text-sky-400 hover:underline"
+                className="text-xs font-semibold text-sky-400 hover:underline"
               >
                 Follow Lists: {target.show_follows === false ? "Private" : "Public"}
               </button>
@@ -362,6 +415,7 @@ export default function UserProfilePage() {
         <PostComposer
           onCreated={() => {
             setShowCompose(false);
+            showToast("Published!");
             loadProfileData();
           }}
           onCancel={() => setShowCompose(false)}
@@ -374,12 +428,13 @@ export default function UserProfilePage() {
           { id: "music", label: "Music" },
           { id: "posts", label: "Posts" },
           { id: "folders", label: `Folders (${folders.length})` },
+          ...(isOwner ? [{ id: "saved", label: `Saved (${savedPosts.length})` }] : []),
         ].map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id as typeof tab)}
-            className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-              tab === t.id ? "bg-white text-black font-semibold" : "bg-[#141418] text-zinc-400 hover:text-white"
+            className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === t.id ? "bg-white text-black" : "bg-[#141418] text-zinc-400 hover:text-white"
             }`}
           >
             {t.label}
@@ -390,7 +445,7 @@ export default function UserProfilePage() {
       {tab !== "folders" ? (
         visiblePosts.length === 0 ? (
           <div className={`border ${theme.border} bg-[#141418] ${cardRadius} p-8 text-center text-xs text-zinc-400`}>
-            No public {tab === "music" ? "music" : "posts"} here yet.
+            {tab === "saved" ? "You haven't saved anything to your crate yet." : `No public ${tab === "music" ? "music" : "posts"} here yet.`}
           </div>
         ) : (
           <div className="space-y-3">
@@ -401,37 +456,60 @@ export default function UserProfilePage() {
               const pVotes = pollVotes.filter((v) => v.poll_post_id === p.id);
               const myPick = user ? pVotes.find((v) => v.user_id === user.id)?.option_index : undefined;
               const active = currentTrack?.id === p.id;
+              const isPinned = target.pinned_post_id === p.id && tab !== "saved";
+
+              const albumQueue: Track[] = albumTracks.map((song, idx) => ({
+                id: `${p.id}-${idx}`,
+                title: `${song.title} (${p.title})`,
+                artist: p.username,
+                tag: p.tag || "Album",
+                coverUrl: p.image_url,
+                audioUrl: song.audio_url,
+              }));
 
               return (
                 <div key={p.id} className={`border ${theme.border} bg-[#141418] ${cardRadius} p-5 space-y-3.5`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-white/5 border border-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-300 uppercase">
-                          {isAlbum ? "ALBUM" : p.type === "music" ? p.tag || "SINGLE" : p.type}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {isPinned && (
+                          <span className="rounded bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                            Pinned
+                          </span>
+                        )}
+                        <span className="rounded bg-white/5 border border-white/10 px-2.5 py-0.5 text-xs font-semibold text-zinc-300 capitalize">
+                          {isAlbum ? "Album" : p.type === "music" ? p.tag || "Single" : p.type}
                         </span>
                         {p.is_public === false && (
-                          <span className="rounded bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 font-mono text-[10px] text-rose-300">
-                            PRIVATE
+                          <span className="rounded bg-rose-500/15 border border-rose-400/30 px-2 py-0.5 text-[11px] font-bold text-rose-300">
+                            Private
                           </span>
                         )}
                       </div>
                       <h3 className="text-base font-bold text-white mt-1.5">{p.title}</h3>
                     </div>
 
-                    {(isOwner || isMod) && (
-                      <div className="flex items-center gap-2 shrink-0">
+                    {tab !== "saved" && (isOwner || isMod) && (
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                         {isOwner && (
-                          <button
-                            onClick={() => togglePostVisibility(p)}
-                            className="rounded-lg border border-white/10 px-2.5 py-1 font-mono text-[10px] text-zinc-300 hover:border-white/30"
-                          >
-                            {p.is_public === false ? "Make Public" : "Make Private"}
-                          </button>
+                          <>
+                            <button
+                              onClick={() => togglePinPost(p.id)}
+                              className="rounded-lg border border-white/10 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-white/30"
+                            >
+                              {isPinned ? "Unpin" : "Pin"}
+                            </button>
+                            <button
+                              onClick={() => togglePostVisibility(p)}
+                              className="rounded-lg border border-white/10 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-white/30"
+                            >
+                              {p.is_public === false ? "Make Public" : "Make Private"}
+                            </button>
+                          </>
                         )}
                         <button
                           onClick={() => deletePost(p.id)}
-                          className="rounded-lg border border-rose-500/30 px-2.5 py-1 font-mono text-[10px] text-rose-300 hover:bg-rose-500/15"
+                          className="rounded-lg border border-rose-500/30 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/15"
                         >
                           Delete
                         </button>
@@ -468,8 +546,8 @@ export default function UserProfilePage() {
                               className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500/25 to-sky-400/15"
                               style={{ width: `${pct}%` }}
                             />
-                            <span className="relative z-10 text-xs text-white">{opt.label}</span>
-                            <span className="relative z-10 font-mono text-[11px] text-zinc-300">
+                            <span className="relative z-10 text-xs font-semibold text-white">{opt.label}</span>
+                            <span className="relative z-10 text-xs font-semibold text-zinc-300 tabular-nums">
                               {pct}% ({count})
                             </span>
                           </button>
@@ -486,21 +564,13 @@ export default function UserProfilePage() {
                         return (
                           <button
                             key={sId}
-                            onClick={() =>
-                              playTrack({
-                                id: sId,
-                                title: `${song.title} (${p.title})`,
-                                artist: target.username,
-                                tag: p.tag || "Album",
-                                audioUrl: song.audio_url,
-                              })
-                            }
+                            onClick={() => playTrack(albumQueue[idx], albumQueue, idx)}
                             className="w-full px-3.5 py-2 flex items-center justify-between text-left hover:bg-white/[0.04]"
                           >
-                            <span className={`text-xs ${sActive ? "text-rose-400 font-semibold" : "text-white"}`}>
+                            <span className={`text-xs font-semibold ${sActive ? "text-rose-400" : "text-white"}`}>
                               {idx + 1}. {song.title}
                             </span>
-                            <span className="font-mono text-[11px] text-zinc-400">
+                            <span className="text-xs font-semibold text-zinc-400">
                               {sActive && isPlaying ? "❚❚" : "▶"}
                             </span>
                           </button>
@@ -514,8 +584,9 @@ export default function UserProfilePage() {
                           playTrack({
                             id: p.id,
                             title: p.title,
-                            artist: target.username,
+                            artist: p.username,
                             tag: p.tag || undefined,
+                            coverUrl: p.image_url,
                             audioUrl: p.audio_url!,
                           })
                         }
@@ -556,7 +627,7 @@ export default function UserProfilePage() {
                 {(isOwner || isMod) && (
                   <button
                     onClick={() => deleteFolder(f.id)}
-                    className="rounded-lg border border-rose-500/30 px-2.5 py-1.5 font-mono text-[10px] text-rose-300"
+                    className="rounded-lg border border-rose-500/30 px-2.5 py-1.5 text-xs font-semibold text-rose-300"
                   >
                     Delete
                   </button>
@@ -607,7 +678,7 @@ export default function UserProfilePage() {
                     className="flex items-center gap-3 rounded-xl p-2 hover:bg-white/5 transition"
                   >
                     <Avatar url={u.avatar_url} name={u.username} size="sm" />
-                    <UsernameTag username={u.username} isAdmin={u.is_admin} nameColor={u.name_color} />
+                    <UsernameTag username={u.username} isAdmin={u.is_admin} nameColor={u.name_color} className="text-xs font-bold" />
                   </Link>
                 ))}
               </div>

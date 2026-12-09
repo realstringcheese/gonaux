@@ -65,6 +65,14 @@ function TabIcon({ name, active }: { name: string; active: boolean }) {
       </svg>
     );
   }
+  if (name === "rules") {
+    return (
+      <svg {...common}>
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <path d="M14 2v6h6M16 13H8M16 17H8" />
+      </svg>
+    );
+  }
   return (
     <svg {...common}>
       <circle cx="12" cy="12" r="3" />
@@ -99,21 +107,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/music", label: "Polls & Drops", icon: "music" },
     { href: "/chat", label: "Community Chat", icon: "chat", live: true },
     { href: "/settings", label: "Settings", icon: "settings" },
+    { href: "/rules", label: "Rules & DMCA", icon: "rules" },
     ...(profile?.is_admin ? [{ href: "/admin", label: "Admin Panel", icon: "admin" }] : []),
   ];
 
   const feedCategories = [
     { href: "/feed?filter=all", label: "All Posts" },
-    { href: "/feed?filter=music", label: "Self-Promo" },
+    { href: "/feed?filter=music", label: "Music" },
     { href: "/feed?filter=poll", label: "Drop Polls" },
-    { href: "/feed?filter=discussion", label: "Music Recs" },
+    { href: "/feed?filter=image", label: "Images" },
+    { href: "/feed?filter=discussion", label: "Text & Q&A" },
   ];
 
   const myProfileUrl = profile?.username ? `/u/${encodeURIComponent(profile.username)}` : "/settings";
 
   const SidebarContent = (
     <div className="flex h-full flex-col justify-between bg-[#0b0b0e] border-r border-white/[0.07] select-none">
-      <div className="p-3.5 space-y-6 overflow-y-auto">
+      <div className="p-3.5 space-y-5 overflow-y-auto">
         <div className="flex items-center justify-between px-1.5 pt-1">
           <Link href="/" onClick={() => setMobileMenu(false)} className="flex items-center gap-2.5">
             <Logo size={30} />
@@ -137,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={tab.href}
                 href={tab.href}
                 onClick={() => setMobileMenu(false)}
-                className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm transition ${
+                className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm transition ${
                   active
                     ? "bg-white/10 text-white border border-white/15 font-semibold"
                     : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100 border border-transparent"
@@ -154,7 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="space-y-1 border-t border-white/[0.06] pt-4">
-          <p className="px-3 font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-1.5">
+          <p className="px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-1.5">
             Browse Feed
           </p>
           {feedCategories.map((item) => (
@@ -162,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={item.label}
               href={item.href}
               onClick={() => setMobileMenu(false)}
-              className="block rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200 transition"
+              className="block rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200 transition"
             >
               {item.label}
             </Link>
@@ -188,12 +198,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className="truncate text-xs font-semibold"
                   />
                   {profile?.is_admin && (
-                    <span className="rounded bg-rose-500/20 px-1 py-0.5 font-mono text-[9px] text-rose-300">
+                    <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
                       ADMIN
                     </span>
                   )}
                 </div>
-                <p className="font-mono text-[10px] text-zinc-400">View profile</p>
+                <p className="text-[11px] font-medium text-zinc-400">View profile</p>
               </div>
             </Link>
             <Link
@@ -226,20 +236,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenu(true)}
-              className="md:hidden rounded-lg border border-white/10 bg-[#16161b] px-3 py-1.5 text-xs font-medium text-white"
+              className="md:hidden rounded-lg border border-white/10 bg-[#16161b] px-3 py-1.5 text-xs font-semibold text-white"
             >
               Menu
             </button>
 
             <button
               onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#16161b] px-3 py-1.5 text-xs text-zinc-400 hover:border-white/25 hover:text-white transition"
+              className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#16161b] px-3.5 py-1.5 text-xs font-medium text-zinc-400 hover:border-white/25 hover:text-white transition"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
                 <path d="m21 21-4.3-4.3" strokeLinecap="round" />
               </svg>
-              <span className="hidden sm:inline">Search...</span>
+              <span className="hidden sm:inline">Search users, music, polls...</span>
             </button>
           </div>
 

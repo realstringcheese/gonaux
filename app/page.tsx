@@ -83,16 +83,16 @@ export default function HomePage() {
 
   return (
     <div className="relative space-y-7 py-2">
-      {/* Live Admin-Editable Community Ticker */}
-      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#141418]/90 py-2">
-        <div className="animate-ticker whitespace-nowrap font-mono text-[11px] text-zinc-300">
+      {/* Live Scrolling Ticker (Normal Readable Font) */}
+      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#141418]/90 py-2.5">
+        <div className="animate-ticker whitespace-nowrap text-xs font-medium text-zinc-200">
           {[...tickerItems, ...tickerItems].map((item, i) => (
             <Link
               key={i}
               href={item.link || "/feed"}
-              className="inline-flex items-center gap-3 mx-5 hover:text-white transition"
+              className="inline-flex items-center gap-2.5 mx-6 hover:text-white transition"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+              <span className="h-2 w-2 rounded-full bg-rose-400" />
               <span>{item.text}</span>
             </Link>
           ))}
@@ -169,13 +169,13 @@ export default function HomePage() {
                 {profile?.is_admin && (
                   <Link
                     href="/admin"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/35 px-3 py-1 font-mono text-[10px] text-rose-300 hover:bg-rose-500/30 transition"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/35 px-3.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/30 transition"
                   >
-                    ADMIN ACCESS • OPEN MOD PANEL →
+                    Admin Access • Open Panel →
                   </Link>
                 )}
               </div>
-              <p className="text-xs sm:text-sm text-zinc-300">
+              <p className="text-sm text-zinc-300">
                 {profile?.fav_artist
                   ? `Spinning: ${profile.fav_artist}`
                   : "Jump into the feed, folders, or live room below."}
@@ -185,16 +185,14 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Clean Visual Portal Cards */}
+      {/* Clean Portal Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <Link
           href="/vault"
           className="group relative overflow-hidden surface-card p-5 hover:-translate-y-0.5 hover:border-rose-400/50 transition"
         >
           <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-rose-500/20 blur-2xl group-hover:bg-rose-500/35 transition" />
-          <span className="font-mono text-[10px] uppercase tracking-wider text-rose-400">
-            Official + Fan Drives
-          </span>
+          <span className="text-xs font-semibold text-rose-400">Official + Fan Drives</span>
           <h2 className="text-base font-bold text-white mt-1.5">Music Folders</h2>
           <p className="text-xs text-zinc-400 mt-1">WLR v1, 16*29 &amp; Spotify guide</p>
         </Link>
@@ -204,9 +202,7 @@ export default function HomePage() {
           className="group relative overflow-hidden surface-card p-5 hover:-translate-y-0.5 hover:border-sky-400/50 transition"
         >
           <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-sky-400/20 blur-2xl group-hover:bg-sky-400/35 transition" />
-          <span className="font-mono text-[10px] uppercase tracking-wider text-sky-400">
-            Mixed Stream
-          </span>
+          <span className="text-xs font-semibold text-sky-400">Mixed Stream</span>
           <h2 className="text-base font-bold text-white mt-1.5">Main Feed</h2>
           <p className="text-xs text-zinc-400 mt-1">Polls, drops &amp; recommendations</p>
         </Link>
@@ -216,7 +212,7 @@ export default function HomePage() {
           className="group relative overflow-hidden surface-card p-5 hover:-translate-y-0.5 hover:border-lime-300/50 transition"
         >
           <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-lime-400/15 blur-2xl group-hover:bg-lime-400/30 transition" />
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-lime-300">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-lime-300">
             <span className="h-1.5 w-1.5 rounded-full bg-lime-400 animate-pulse" />
             Live Room
           </span>

@@ -17,8 +17,11 @@ export interface UserProfile {
   profile_layout?: string | null;
   name_color?: string | null;
   show_follows?: boolean | null;
+  pinned_post_id?: string | null;
+  badge?: string | null;
   is_admin?: boolean;
   is_banned?: boolean;
+  created_at?: string;
 }
 
 const RESERVED_NAMES = ["gonaux", "admin", "moderator", "official", "staff"];
@@ -172,11 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const uniqueName = taken ? `${fallback.username}_${u.id.slice(0, 4)}`.slice(0, 20) : fallback.username;
       const { data: created } = await supabase
         .from("profiles")
-        .upsert({
-          id: u.id,
-          username: uniqueName,
-          avatar_url: fallback.avatar_url,
-        })
+        .upsert({ id: u.id, username: uniqueName, avatar_url: fallback.avatar_url })
         .select()
         .maybeSingle();
 
@@ -326,8 +325,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           <div className="w-full max-w-md bg-[#141418] border border-white/12 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-4">
             <div className="flex items-start justify-between">
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-widest text-rose-400">
-                  gonaux // access
+                <span className="text-xs font-semibold uppercase tracking-wide text-rose-400">
+                  gonaux access
                 </span>
                 <h2 className="text-xl font-bold text-white mt-0.5">
                   {mode === "signup" ? "Join the community" : "Welcome back"}
@@ -338,7 +337,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            {/* 1-Tap Social Sign In */}
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -364,7 +362,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             <div className="flex items-center gap-3">
               <span className="h-[1px] flex-1 bg-white/10" />
-              <span className="font-mono text-[10px] uppercase text-zinc-500">or with email</span>
+              <span className="text-xs font-medium text-zinc-500">or with email</span>
               <span className="h-[1px] flex-1 bg-white/10" />
             </div>
 
@@ -392,7 +390,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             <form onSubmit={handleAuthSubmit} autoComplete="off" className="space-y-3">
               {mode === "signup" && (
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Unique username</label>
+                  <label className="block text-xs font-medium text-zinc-400 mb-1">Unique username</label>
                   <input
                     type="text"
                     name="gonaux-handle-new"
@@ -407,7 +405,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               )}
 
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Email</label>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">Email</label>
                 <input
                   type="email"
                   name="gonaux-email-field"
@@ -421,7 +419,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               </div>
 
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Password</label>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">Password</label>
                 <input
                   type="password"
                   name="gonaux-password-field"

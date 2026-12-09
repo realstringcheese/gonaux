@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth, Avatar, UsernameTag, UserProfile } from "./AuthContext";
+import { useToast } from "./ToastContext";
 
 interface CommentRow {
   id: string;
@@ -29,6 +30,7 @@ export function PostComments({
   initialCount?: number;
 }) {
   const { user, profile, openAuth, openMember } = useAuth();
+  const { showToast } = useToast();
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(initialCount);
   const [comments, setComments] = useState<CommentRow[]>([]);
@@ -104,8 +106,10 @@ export function PostComments({
       if (parentId) {
         setReplyText("");
         setReplyingTo(null);
+        showToast("Reply posted");
       } else {
         setNewText("");
+        showToast("Comment posted");
       }
     }
     setSubmitting(false);
@@ -127,17 +131,15 @@ export function PostComments({
     setComments((prev) => prev.filter((c) => c.id !== id && c.parent_id !== id));
     setCount((c) => Math.max(0, c - 1));
     await supabase.from("post_comments").delete().eq("id", id);
+    showToast("Comment deleted");
   };
 
   if (!commentsEnabled) {
-    return (
-      <span className="font-mono text-[11px] text-zinc-500">Comments turned off</span>
-    );
+    return <span className="text-xs font-medium text-zinc-500">Comments turned off</span>;
   }
 
   const getLikeCount = (id: string) => likes.filter((l) => l.comment_id === id).length;
 
-  // Top-level comments: most liked at the top, newest next
   const topComments = comments
     .filter((c) => !c.parent_id)
     .sort((a, b) => {
@@ -146,7 +148,6 @@ export function PostComments({
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
 
-  // Replies: strictly chronological order (time posted)
   const getReplies = (parentId: string) =>
     comments
       .filter((c) => c.parent_id === parentId)
@@ -156,9 +157,9 @@ export function PostComments({
     <div className="space-y-3">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="font-mono text-[11px] text-zinc-400 hover:text-white transition"
+        className="text-xs font-semibold text-zinc-400 hover:text-white transition"
       >
-        {count} comment{count === 1 ? "" : "s"} — {open ? "Hide" : "View & Reply"}
+        {count} {count === 1 ? "Comment" : "Comments"} • {open ? "Hide" : "View & Reply"}
       </button>
 
       {open && (
@@ -170,13 +171,13 @@ export function PostComments({
                 maxLength={400}
                 value={newText}
                 onChange={(e) => setNewText(e.target.value)}
-                placeholder="Write a comment..."
-                className="flex-1 rounded-xl border border-white/10 bg-[#0b0b0e] px-3 py-2 text-xs text-white placeholder-zinc-600 focus:border-white/30 focus:outline-none"
+                placeholder="Write a comment (use @username to mention)..."
+                className="flex-1 rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/30 focus:outline-none"
               />
               <button
                 onClick={() => submitComment(null)}
                 disabled={submitting || !newText.trim()}
-                className="rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black hover:bg-zinc-200 disabled:opacity-40"
+                className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 disabled:opacity-40"
               >
                 Post
               </button>
@@ -184,7 +185,7 @@ export function PostComments({
           )}
 
           {loading ? (
-            <p className="font-mono text-[11px] text-zinc-500">Loading comments...</p>
+            <p className="text-xs text-zinc-500">Loading comments...</p>
           ) : topComments.length === 0 ? (
             <p className="text-xs text-zinc-500">No comments yet. Start the thread.</p>
           ) : (
@@ -197,37 +198,37 @@ export function PostComments({
                 const replies = getReplies(c.id);
 
                 return (
-                  <div key={c.id} className="rounded-xl bg-[#0b0b0e] border border-white/[0.06] p-3 space-y-2">
+                  <div key={c.id} className="rounded-xl bg-[#0b0b0e] border border-white/[0.06] p-3.5 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2.5 min-w-0">
                         <button onClick={() => openMember(c.user_id, name)} className="mt-0.5">
                           <Avatar url={p?.avatar_url} name={name} size="sm" />
                         </button>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <button onClick={() => openMember(c.user_id, name)}>
-                              <UsernameTag username={name} isAdmin={p?.is_admin} nameColor={p?.name_color} />
+                              <UsernameTag username={name} isAdmin={p?.is_admin} nameColor={p?.name_color} className="text-xs font-bold" />
                             </button>
-                            <span className="font-mono text-[10px] text-zinc-500">
+                            <span className="text-[11px] font-medium text-zinc-500">
                               {new Date(c.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                             </span>
                           </div>
-                          <p className="text-xs text-zinc-200 mt-0.5 break-words">{c.content}</p>
+                          <p className="text-sm text-zinc-200 mt-1 break-words leading-snug">{c.content}</p>
                         </div>
                       </div>
 
                       {(user?.id === c.user_id || profile?.is_admin) && (
-                        <button onClick={() => deleteComment(c.id)} className="text-[11px] text-zinc-500 hover:text-rose-400">
+                        <button onClick={() => deleteComment(c.id)} className="text-xs text-zinc-500 hover:text-rose-400">
                           ✕
                         </button>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 pl-10">
+                    <div className="flex items-center gap-4 pl-10">
                       <button
                         onClick={() => toggleLike(c.id)}
-                        className={`font-mono text-[11px] transition ${
-                          likedByMe ? "text-rose-400" : "text-zinc-500 hover:text-white"
+                        className={`text-xs font-semibold transition ${
+                          likedByMe ? "text-rose-400" : "text-zinc-400 hover:text-white"
                         }`}
                       >
                         {likedByMe ? "♥" : "♡"} {cLikes}
@@ -235,7 +236,7 @@ export function PostComments({
                       {!profile?.is_banned && (
                         <button
                           onClick={() => { setReplyingTo(replyingTo === c.id ? null : c.id); setReplyText(""); }}
-                          className="font-mono text-[11px] text-zinc-400 hover:text-sky-400"
+                          className="text-xs font-semibold text-zinc-400 hover:text-sky-400"
                         >
                           Reply
                         </button>
@@ -250,21 +251,20 @@ export function PostComments({
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           placeholder={`Reply to @${name}...`}
-                          className="flex-1 rounded-lg border border-white/10 bg-[#141418] px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none"
+                          className="flex-1 rounded-lg border border-white/10 bg-[#141418] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none"
                         />
                         <button
                           onClick={() => submitComment(c.id)}
                           disabled={!replyText.trim() || submitting}
-                          className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black"
+                          className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-black"
                         >
                           Send
                         </button>
                       </div>
                     )}
 
-                    {/* Chronological Replies */}
                     {replies.length > 0 && (
-                      <div className="ml-8 border-l border-white/10 pl-3 space-y-2 pt-1">
+                      <div className="ml-8 border-l border-white/10 pl-3.5 space-y-2.5 pt-1">
                         {replies.map((r) => {
                           const rp = profilesMap[r.user_id];
                           const rName = rp?.username || r.username;
@@ -273,25 +273,25 @@ export function PostComments({
                             user && likes.some((l) => l.comment_id === r.id && l.user_id === user.id)
                           );
                           return (
-                            <div key={r.id} className="flex items-start justify-between gap-2 text-xs">
+                            <div key={r.id} className="flex items-start justify-between gap-2">
                               <div className="flex items-start gap-2 min-w-0">
                                 <button onClick={() => openMember(r.user_id, rName)} className="mt-0.5">
                                   <Avatar url={rp?.avatar_url} name={rName} size="sm" />
                                 </button>
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <button onClick={() => openMember(r.user_id, rName)}>
-                                      <UsernameTag username={rName} isAdmin={rp?.is_admin} nameColor={rp?.name_color} />
+                                      <UsernameTag username={rName} isAdmin={rp?.is_admin} nameColor={rp?.name_color} className="text-xs font-bold" />
                                     </button>
-                                    <span className="font-mono text-[9px] text-zinc-500">
+                                    <span className="text-[11px] font-medium text-zinc-500">
                                       {new Date(r.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                                     </span>
                                   </div>
-                                  <p className="text-zinc-300 break-words mt-0.5">{r.content}</p>
+                                  <p className="text-xs text-zinc-200 break-words mt-0.5 leading-snug">{r.content}</p>
                                   <button
                                     onClick={() => toggleLike(r.id)}
-                                    className={`mt-1 font-mono text-[10px] ${
-                                      rLiked ? "text-rose-400" : "text-zinc-500 hover:text-white"
+                                    className={`mt-1 text-xs font-semibold ${
+                                      rLiked ? "text-rose-400" : "text-zinc-400 hover:text-white"
                                     }`}
                                   >
                                     {rLiked ? "♥" : "♡"} {rLikes}
@@ -299,7 +299,7 @@ export function PostComments({
                                 </div>
                               </div>
                               {(user?.id === r.user_id || profile?.is_admin) && (
-                                <button onClick={() => deleteComment(r.id)} className="text-[10px] text-zinc-500 hover:text-rose-400">
+                                <button onClick={() => deleteComment(r.id)} className="text-xs text-zinc-500 hover:text-rose-400">
                                   ✕
                                 </button>
                               )}
