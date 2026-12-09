@@ -19,6 +19,8 @@ export interface UserProfile {
   show_follows?: boolean | null;
   pinned_post_id?: string | null;
   badge?: string | null;
+  timeout_until?: string | null;
+  timeout_strikes?: number;
   is_admin?: boolean;
   is_banned?: boolean;
   created_at?: string;

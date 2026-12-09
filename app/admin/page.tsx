@@ -47,7 +47,6 @@ export default function AdminPage() {
   const [folders, setFolders] = useState<ModFolder[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [reports, setReports] = useState<ReportRow[]>([]);
-  const [slowMode, setSlowMode] = useState("3");
   const [tab, setTab] = useState<"reports" | "ticker" | "members" | "posts" | "folders">("reports");
 
   const [tickerText, setTickerText] = useState("");
@@ -55,25 +54,22 @@ export default function AdminPage() {
   const [addingTicker, setAddingTicker] = useState(false);
 
   const loadModData = async () => {
-    const [{ data: m }, { data: p }, { data: fl }, { data: ann }, { data: rep }, { data: sm }] =
-      await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(60),
-        supabase
-          .from("feed_posts")
-          .select("id, username, title, type, is_public, created_at")
-          .order("created_at", { ascending: false })
-          .limit(50),
-        supabase.from("fan_folders").select("id, title, artist, username").order("created_at", { ascending: false }),
-        supabase.from("announcements").select("*").order("created_at", { ascending: false }),
-        supabase.from("reports").select("*").order("created_at", { ascending: false }),
-        supabase.from("site_settings").select("value").eq("key", "chat_slowmode_seconds").maybeSingle(),
-      ]);
+    const [{ data: m }, { data: p }, { data: fl }, { data: ann }, { data: rep }] = await Promise.all([
+      supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(60),
+      supabase
+        .from("feed_posts")
+        .select("id, username, title, type, is_public, created_at")
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase.from("fan_folders").select("id, title, artist, username").order("created_at", { ascending: false }),
+      supabase.from("announcements").select("*").order("created_at", { ascending: false }),
+      supabase.from("reports").select("*").order("created_at", { ascending: false }),
+    ]);
     if (m) setMembers(m as UserProfile[]);
     if (p) setPosts(p as ModPost[]);
     if (fl) setFolders(fl as ModFolder[]);
     if (ann) setAnnouncements(ann as Announcement[]);
     if (rep) setReports(rep as ReportRow[]);
-    if (sm?.value !== undefined) setSlowMode(sm.value);
   };
 
   useEffect(() => {
@@ -93,12 +89,6 @@ export default function AdminPage() {
     );
   }
 
-  const updateSlowMode = async (sec: string) => {
-    setSlowMode(sec);
-    await supabase.from("site_settings").upsert({ key: "chat_slowmode_seconds", value: sec });
-    showToast(sec === "0" ? "Chat slow-mode turned off" : `Chat slow-mode set to ${sec}s`);
-  };
-
   const resolveReport = async (r: ReportRow, deleteTarget: boolean) => {
     if (deleteTarget) {
       if (r.target_type === "message") await supabase.from("messages").delete().eq("id", r.target_id);
@@ -108,6 +98,12 @@ export default function AdminPage() {
     await supabase.from("reports").delete().eq("id", r.id);
     setReports((prev) => prev.filter((x) => x.id !== r.id));
     showToast(deleteTarget ? "Content deleted & report resolved" : "Report dismissed");
+  };
+
+  const clearTimeoutFor = async (m: UserProfile) => {
+    await supabase.from("profiles").update({ timeout_until: null, timeout_strikes: 0 }).eq("id", m.id);
+    setMembers((prev) => prev.map((x) => (x.id === m.id ? { ...x, timeout_until: null } : x)));
+    showToast(`Cleared timeout for @${m.username}`);
   };
 
   const addAnnouncement = async (e: React.FormEvent) => {
@@ -152,25 +148,12 @@ export default function AdminPage() {
           </span>
           <h1 className="text-2xl font-bold text-white mt-0.5">Admin Panel</h1>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-zinc-400">Chat Slow-Mode:</span>
-          <select
-            value={slowMode}
-            onChange={(e) => updateSlowMode(e.target.value)}
-            className="rounded-lg border border-white/10 bg-[#141418] px-2.5 py-1.5 text-xs font-semibold text-white"
-          >
-            <option value="0">Off</option>
-            <option value="3">3 seconds</option>
-            <option value="5">5 seconds</option>
-            <option value="10">10 seconds</option>
-          </select>
-          <button
-            onClick={loadModData}
-            className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:text-white"
-          >
-            Refresh
-          </button>
-        </div>
+        <button
+          onClick={loadModData}
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:text-white"
+        >
+          Refresh
+        </button>
       </div>
 
       <div className="flex gap-2 overflow-x-auto">
@@ -288,50 +271,66 @@ export default function AdminPage() {
 
       {tab === "members" && (
         <div className="space-y-2.5">
-          {members.map((m) => (
-            <div key={m.id} className="surface-card p-3.5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <Avatar url={m.avatar_url} name={m.username} size="sm" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <UsernameTag username={m.username} isAdmin={m.is_admin} nameColor={m.name_color} />
-                    {m.is_admin && (
-                      <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
-                        ADMIN
-                      </span>
-                    )}
-                    {m.is_banned && (
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold text-rose-400">
-                        BANNED
-                      </span>
-                    )}
+          {members.map((m) => {
+            const isTimedOut = Boolean(m.timeout_until && new Date(m.timeout_until).getTime() > Date.now());
+            return (
+              <div key={m.id} className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar url={m.avatar_url} name={m.username} size="sm" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <UsernameTag username={m.username} isAdmin={m.is_admin} nameColor={m.name_color} />
+                      {m.is_admin && (
+                        <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+                          ADMIN
+                        </span>
+                      )}
+                      {isTimedOut && (
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                          TIMED OUT
+                        </span>
+                      )}
+                      {m.is_banned && (
+                        <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-bold text-rose-400">
+                          BANNED
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-500 truncate">{m.bio || "No bio"}</p>
                   </div>
-                  <p className="text-xs text-zinc-500 truncate">{m.bio || "No bio"}</p>
                 </div>
-              </div>
 
-              {m.id !== user.id && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => toggleBan(m)}
-                    className={`rounded-lg px-3 py-1 text-xs font-semibold border ${
-                      m.is_banned
-                        ? "border-lime-400/30 text-lime-300"
-                        : "border-rose-500/30 text-rose-300 hover:bg-rose-500/15"
-                    }`}
-                  >
-                    {m.is_banned ? "Unban" : "Ban"}
-                  </button>
-                  <button
-                    onClick={() => toggleAdmin(m)}
-                    className="rounded-lg border border-sky-400/30 px-3 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-400/15"
-                  >
-                    {m.is_admin ? "Demote" : "Make Admin"}
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+                {m.id !== user.id && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isTimedOut && (
+                      <button
+                        onClick={() => clearTimeoutFor(m)}
+                        className="rounded-lg border border-amber-400/35 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-400/15"
+                      >
+                        Un-timeout
+                      </button>
+                    )}
+                    <button
+                      onClick={() => toggleBan(m)}
+                      className={`rounded-lg px-3 py-1 text-xs font-semibold border ${
+                        m.is_banned
+                          ? "border-lime-400/30 text-lime-300"
+                          : "border-rose-500/30 text-rose-300 hover:bg-rose-500/15"
+                      }`}
+                    >
+                      {m.is_banned ? "Unban" : "Ban"}
+                    </button>
+                    <button
+                      onClick={() => toggleAdmin(m)}
+                      className="rounded-lg border border-sky-400/30 px-3 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-400/15"
+                    >
+                      {m.is_admin ? "Demote" : "Make Admin"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

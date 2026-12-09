@@ -32,7 +32,7 @@ interface Message {
 }
 
 export function ChatWidget() {
-  const { user, profile, openAuth, openMember } = useAuth();
+  const { user, profile, openAuth, openMember, refreshProfile } = useAuth();
   const { currentTrack } = usePlayer();
   const { showToast } = useToast();
 
@@ -42,8 +42,8 @@ export function ChatWidget() {
   const [input, setInput] = useState("");
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [onlineCount, setOnlineCount] = useState(1);
-  const [slowModeSec, setSlowModeSec] = useState(3);
-  const [cooldownLeft, setCooldownLeft] = useState(0);
+  const [timeoutUntil, setTimeoutUntil] = useState<number | null>(null);
+  const [timeoutSecLeft, setTimeoutSecLeft] = useState(0);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState("");
@@ -69,10 +69,31 @@ export function ChatWidget() {
   };
 
   useEffect(() => {
-    if (cooldownLeft <= 0) return;
-    const t = setTimeout(() => setCooldownLeft((c) => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [cooldownLeft]);
+    if (profile?.timeout_until) {
+      const ts = new Date(profile.timeout_until).getTime();
+      if (ts > Date.now()) setTimeoutUntil(ts);
+    }
+  }, [profile?.timeout_until]);
+
+  useEffect(() => {
+    if (!timeoutUntil) {
+      setTimeoutSecLeft(0);
+      return;
+    }
+    const updateTimer = () => {
+      const diff = Math.ceil((timeoutUntil - Date.now()) / 1000);
+      if (diff <= 0) {
+        setTimeoutUntil(null);
+        setTimeoutSecLeft(0);
+        setSendErr("");
+      } else {
+        setTimeoutSecLeft(diff);
+      }
+    };
+    updateTimer();
+    const t = setInterval(updateTimer, 1000);
+    return () => clearInterval(t);
+  }, [timeoutUntil]);
 
   useEffect(() => {
     let active = true;
@@ -85,13 +106,11 @@ export function ChatWidget() {
         .order("created_at", { ascending: true })
         .limit(100),
       supabase.from("chat_poll_votes").select("message_id, user_id, option_index"),
-      supabase.from("site_settings").select("value").eq("key", "chat_slowmode_seconds").maybeSingle(),
-    ]).then(([{ data }, { data: pvData }, { data: smData }]) => {
+    ]).then(([{ data }, { data: pvData }]) => {
       if (!active) return;
       const list = (data as Message[]) || [];
       setMessages(list);
       setPollVotes((pvData as ChatPollVote[]) || []);
-      if (smData?.value !== undefined) setSlowModeSec(Number(smData.value) || 0);
       setLoading(false);
       loadProfilesFor(list.map((m) => m.user_id));
     });
@@ -150,88 +169,86 @@ export function ChatWidget() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  const postChatText = async (text: string) => {
+  const callSendRpc = async (text: string, pollOpts: ChatPollOption[] = []) => {
     setSendErr("");
-    if (!user) return openAuth();
+    if (!user) {
+      openAuth();
+      return false;
+    }
     if (profile?.is_banned) {
       setSendErr("Your account is suspended from chatting.");
-      return;
+      return false;
     }
-    if (cooldownLeft > 0 && !profile?.is_admin) {
-      setSendErr(`Slow mode: wait ${cooldownLeft}s.`);
-      return;
+    if (timeoutSecLeft > 0) {
+      setSendErr(`Timed out for spamming — ${timeoutSecLeft}s left.`);
+      return false;
     }
-    if (!text.trim() || sending) return;
+    if (!text.trim() || sending) return false;
 
     setSending(true);
-    const { data, error } = await supabase
-      .from("messages")
-      .insert({
-        channel: "general",
-        user_id: user.id,
-        username: profile?.username || "listener",
-        content: text.trim(),
-        reply_to_id: replyingTo?.id || null,
-        reply_username: replyingTo ? profilesMap[replyingTo.user_id]?.username || replyingTo.username : null,
-        reply_preview: replyingTo ? replyingTo.content.slice(0, 80) : null,
-      })
-      .select()
-      .single();
+    const { data, error } = await supabase.rpc("send_chat_message", {
+      p_content: text.trim(),
+      p_reply_to_id: pollOpts.length === 0 ? replyingTo?.id || null : null,
+      p_reply_username:
+        pollOpts.length === 0 && replyingTo
+          ? profilesMap[replyingTo.user_id]?.username || replyingTo.username
+          : null,
+      p_reply_preview:
+        pollOpts.length === 0 && replyingTo ? replyingTo.content.slice(0, 80) : null,
+      p_poll_options: pollOpts,
+    });
+
+    setSending(false);
 
     if (error) {
-      setSendErr("Slow down — wait a couple seconds before sending again.");
-    } else if (data) {
+      setSendErr(error.message);
+      return false;
+    }
+
+    const res = data as { status: string; error?: string; timeout_until?: string; message?: Message };
+    if (res?.status === "timed_out") {
+      if (res.timeout_until) setTimeoutUntil(new Date(res.timeout_until).getTime());
+      setSendErr(res.error || "Timed out for spamming.");
+      refreshProfile();
+      return false;
+    }
+    if (res?.status !== "ok" || !res.message) {
+      setSendErr(res?.error || "Could not send message.");
+      return false;
+    }
+
+    const sent = res.message;
+    setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+    if (profile) setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
+    return true;
+  };
+
+  const sendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await callSendRpc(input);
+    if (ok) {
       setInput("");
       setReplyingTo(null);
-      if (!profile?.is_admin && slowModeSec > 0) setCooldownLeft(slowModeSec);
-      const sent = data as Message;
-      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
-      if (profile) setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
     }
-    setSending(false);
   };
 
   const sendChatPoll = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return openAuth();
-    if (profile?.is_banned) return;
-    if (cooldownLeft > 0 && !profile?.is_admin) {
-      setSendErr(`Slow mode: wait ${cooldownLeft}s.`);
-      return;
-    }
     const cleanChoices = pollChoices.map((c) => c.trim()).filter(Boolean);
     if (!pollQuestion.trim() || cleanChoices.length < 2) {
       setSendErr("Polls need a question and at least 2 options.");
       return;
     }
-
-    setSending(true);
-    setSendErr("");
-    const { data, error } = await supabase
-      .from("messages")
-      .insert({
-        channel: "general",
-        user_id: user.id,
-        username: profile?.username || "listener",
-        content: pollQuestion.trim(),
-        poll_options: cleanChoices.map((label, index) => ({ index, label })),
-      })
-      .select()
-      .single();
-
-    if (error) {
-      setSendErr("Could not post poll.");
-    } else if (data) {
+    const ok = await callSendRpc(
+      pollQuestion.trim(),
+      cleanChoices.map((label, index) => ({ index, label }))
+    );
+    if (ok) {
       setPollQuestion("");
       setPollChoices(["", ""]);
       setShowPollBox(false);
-      if (!profile?.is_admin && slowModeSec > 0) setCooldownLeft(slowModeSec);
-      const sent = data as Message;
-      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
-      if (profile) setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
       showToast("Chat poll posted!");
     }
-    setSending(false);
   };
 
   const castChatPollVote = async (messageId: string, optionIndex: number) => {
@@ -261,15 +278,10 @@ export function ChatWidget() {
     showToast("Reported to moderators");
   };
 
-  const sendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await postChatText(input);
-  };
-
   const shareNowPlaying = async () => {
     if (!currentTrack) return;
-    await postChatText(`♪ Now playing: "${currentTrack.title}" by @${currentTrack.artist}`);
-    showToast("Shared track to chat");
+    const ok = await callSendRpc(`♪ Now playing: "${currentTrack.title}" by @${currentTrack.artist}`);
+    if (ok) showToast("Shared track to chat");
   };
 
   const deleteMessage = async (id: string) => {
@@ -308,14 +320,9 @@ export function ChatWidget() {
           <span className="h-2.5 w-2.5 rounded-full bg-lime-400 animate-pulse" />
           <span className="text-sm font-bold text-white">Live Community Chat</span>
         </div>
-        <div className="flex items-center gap-2">
-          {slowModeSec > 0 && (
-            <span className="text-[11px] font-medium text-zinc-400">{slowModeSec}s slow</span>
-          )}
-          <span className="rounded-full bg-lime-400/10 border border-lime-400/25 px-2.5 py-0.5 text-xs font-semibold text-lime-300">
-            {onlineCount} Online
-          </span>
-        </div>
+        <span className="rounded-full bg-lime-400/10 border border-lime-400/25 px-2.5 py-0.5 text-xs font-semibold text-lime-300">
+          {onlineCount} Online
+        </span>
       </div>
 
       {pinnedMsg && (
@@ -537,13 +544,19 @@ export function ChatWidget() {
             <input
               type="text"
               maxLength={500}
-              disabled={Boolean(profile?.is_banned)}
+              disabled={Boolean(profile?.is_banned) || timeoutSecLeft > 0}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={profile?.is_banned ? "Account suspended" : "Message the community (@name to mention)..."}
+              placeholder={
+                profile?.is_banned
+                  ? "Account suspended"
+                  : timeoutSecLeft > 0
+                  ? `Timed out for spamming — ${timeoutSecLeft}s left`
+                  : "Message the community (@name to mention)..."
+              }
               className="flex-1 min-w-[160px] rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-white/35 focus:outline-none disabled:opacity-50"
             />
-            {!profile?.is_banned && (
+            {!profile?.is_banned && timeoutSecLeft === 0 && (
               <button
                 type="button"
                 onClick={() => setShowPollBox((v) => !v)}
@@ -552,22 +565,22 @@ export function ChatWidget() {
                 + Poll
               </button>
             )}
-            {currentTrack && !profile?.is_banned && (
+            {currentTrack && !profile?.is_banned && timeoutSecLeft === 0 && (
               <button
                 type="button"
                 onClick={shareNowPlaying}
-                disabled={sending || (cooldownLeft > 0 && !profile?.is_admin)}
-                className="rounded-xl border border-white/15 bg-[#141418] px-3 py-2.5 text-xs font-semibold text-sky-300 hover:border-sky-400/50 transition disabled:opacity-40"
+                disabled={sending}
+                className="rounded-xl border border-white/15 bg-[#141418] px-3 py-2.5 text-xs font-semibold text-sky-300 hover:border-sky-400/50 transition"
               >
                 ♪ Share Playing
               </button>
             )}
             <button
               type="submit"
-              disabled={!input.trim() || sending || Boolean(profile?.is_banned) || (cooldownLeft > 0 && !profile?.is_admin)}
+              disabled={!input.trim() || sending || Boolean(profile?.is_banned) || timeoutSecLeft > 0}
               className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-40"
             >
-              {cooldownLeft > 0 && !profile?.is_admin ? `${cooldownLeft}s` : sending ? "..." : "Send"}
+              {timeoutSecLeft > 0 ? `${timeoutSecLeft}s` : sending ? "..." : "Send"}
             </button>
           </div>
         ) : (
