@@ -222,19 +222,6 @@ export function FeedStream({
     showToast("Post reported to moderators");
   };
 
-  const reportPost = async (post: FeedPost) => {
-    if (!user) return openAuth();
-    await supabase.from("reports").insert({
-      reporter_id: user.id,
-      reporter_username: profile?.username || "member",
-      target_type: "post",
-      target_id: post.id,
-      target_summary: `@${post.username}: ${post.title}`,
-      reason: "Flagged from Main Feed",
-    });
-    showToast("Post reported to moderators");
-  };
-
   const deletePost = async (postId: string) => {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
     await supabase.from("feed_posts").delete().eq("id", postId);
