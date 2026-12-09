@@ -1,329 +1,583 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { supabase } from "../../lib/supabase";
-import { useAuth, Avatar, UsernameTag, UserProfile } from "../../components/AuthContext";
-import { usePlayer, Track } from "../../components/MusicPlayer";
-import { useToast, FeedSkeleton } from "../../components/ToastContext";
-import { MediaEmbed } from "../../components/MediaEmbed";
-import { PostComments } from "../../components/PostComments";
-import { PostComposer } from "../../components/PostComposer";
+import React, { useState } from "react";
+import { supabase } from "../lib/supabase";
+import { useAuth } from "./AuthContext";
 
-interface AlbumTrack {
+interface AlbumTrackDraft {
   title: string;
-  audio_url: string;
+  file: File | null;
+  link: string;
 }
 
-interface FanMusicPost {
-  id: string;
-  type: "music";
-  music_kind?: "single" | "album";
-  music_category?: string | null;
-  user_id: string;
-  username: string;
-  title: string;
-  body: string | null;
-  image_url: string | null;
-  audio_url: string | null;
-  embed_url: string | null;
-  tag: string | null;
-  album_tracks?: AlbumTrack[];
-  comments_enabled?: boolean;
-  created_at: string;
-}
+export function PostComposer({
+  defaultTab = "text",
+  musicCategory = "community",
+  allowedTabs,
+  onCreated,
+  onCancel,
+}: {
+  defaultTab?: "text" | "image" | "poll" | "music";
+  musicCategory?: "official" | "community";
+  allowedTabs?: ("text" | "image" | "poll" | "music")[];
+  onCreated: () => void;
+  onCancel?: () => void;
+}) {
+  const { user, profile, openAuth } = useAuth();
+  const [tab, setTab] = useState<"text" | "image" | "poll" | "music">(defaultTab);
 
-interface MusicUpvote {
-  user_id: string;
-  post_id: string;
-}
+  const [commentsEnabled, setCommentsEnabled] = useState(true);
+  const [isPublic, setIsPublic] = useState(true);
+  const [err, setErr] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-export default function FanMusicPage() {
-  const { user, profile, openAuth, openMember } = useAuth();
-  const { currentTrack, isPlaying, playTrack } = usePlayer();
-  const { showToast } = useToast();
+  const [textCategory, setTextCategory] = useState<"Opinion" | "Question" | "Discussion">("Discussion");
+  const [textTitle, setTextTitle] = useState("");
+  const [textBody, setTextBody] = useState("");
 
-  const [tracks, setTracks] = useState<FanMusicPost[]>([]);
-  const [upvotes, setUpvotes] = useState<MusicUpvote[]>([]);
-  const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [commentCounts, setCommentCounts] = useState<Record<string, number>>({});
-  const [profilesMap, setProfilesMap] = useState<Record<string, UserProfile>>({});
-  const [sortBy, setSortBy] = useState<"top" | "newest">("top");
-  const [showUpload, setShowUpload] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageCaption, setImageCaption] = useState("");
+  const [imageBody, setImageBody] = useState("");
 
-  const loadMusic = async () => {
-    setLoading(true);
-    const [{ data: tData }, { data: uData }, { data: cData }, { data: sData }] = await Promise.all([
-      supabase
-        .from("feed_posts")
-        .select("*")
-        .eq("type", "music")
-        .eq("is_public", true)
-        .or("music_category.eq.community,music_category.is.null")
-        .order("created_at", { ascending: false }),
-      supabase.from("music_upvotes").select("user_id, post_id"),
-      supabase.from("post_comments").select("post_id"),
-      user ? supabase.from("saved_posts").select("post_id").eq("user_id", user.id) : Promise.resolve({ data: [] }),
-    ]);
+  const [pollCoverFile, setPollCoverFile] = useState<File | null>(null);
+  const [pollCoverPreview, setPollCoverPreview] = useState<string | null>(null);
+  const [pollTitle, setPollTitle] = useState("");
+  const [pollSummary, setPollSummary] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["Option 1", "Option 2"]);
 
-    const list = (tData as FanMusicPost[]) || [];
-    setTracks(list);
-    setUpvotes((uData as MusicUpvote[]) || []);
-    setSavedIds(((sData as { post_id: string }[]) || []).map((x) => x.post_id));
+  const [musicKind, setMusicKind] = useState<"single" | "album">("single");
+  const [musicTitle, setMusicTitle] = useState("");
+  const [musicTag, setMusicTag] = useState("");
+  const [musicDesc, setMusicDesc] = useState("");
+  const [musicCoverFile, setMusicCoverFile] = useState<File | null>(null);
+  const [musicCoverPreview, setMusicCoverPreview] = useState<string | null>(null);
+  const [singleAudioFile, setSingleAudioFile] = useState<File | null>(null);
+  const [singleLink, setSingleLink] = useState("");
+  const [albumTracks, setAlbumTracks] = useState<AlbumTrackDraft[]>([
+    { title: "", file: null, link: "" },
+    { title: "", file: null, link: "" },
+  ]);
+  const [ownsRights, setOwnsRights] = useState(false);
 
-    const counts: Record<string, number> = {};
-    ((cData as { post_id: string }[]) || []).forEach((c) => {
-      counts[c.post_id] = (counts[c.post_id] || 0) + 1;
-    });
-    setCommentCounts(counts);
-    setLoading(false);
+  const visibleTabs = (
+    allowedTabs ||
+    (["text", "image", "music", ...(profile?.is_admin ? ["poll"] : [])] as ("text" | "image" | "poll" | "music")[])
+  ).filter((t) => t !== "poll" || profile?.is_admin);
 
-    const ids = Array.from(new Set(list.map((t) => t.user_id)));
-    if (ids.length > 0) {
-      const { data: profs } = await supabase.from("profiles").select("*").in("id", ids);
-      if (profs) {
-        const map: Record<string, UserProfile> = {};
-        (profs as UserProfile[]).forEach((pr) => { map[pr.id] = pr; });
-        setProfilesMap(map);
+  const uploadToBucket = async (file: File, bucket: "media" | "audio") => {
+    const ext = file.name.split(".").pop() || "bin";
+    const path = `${user!.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const { error } = await supabase.storage.from(bucket).upload(path, file);
+    if (error) throw error;
+    return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+  };
+
+  const handleImagePick = (
+    file: File | null,
+    setFile: (f: File | null) => void,
+    setPrev: (s: string | null) => void
+  ) => {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setErr("Image must be under 10MB.");
+      return;
+    }
+    setFile(file);
+    setPrev(URL.createObjectURL(file));
+  };
+
+  const setOptionCount = (count: number) => {
+    const next = Array.from({ length: count }, (_, i) => pollOptions[i] || `Option ${i + 1}`);
+    setPollOptions(next);
+  };
+
+  const applyTenRatingPreset = () => {
+    setPollOptions(["10", "9", "8", "7", "6", "5", "4", "3", "2", "1"]);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return openAuth();
+    if (profile?.is_banned) {
+      setErr("Your account is suspended.");
+      return;
+    }
+
+    setErr("");
+    setSubmitting(true);
+
+    try {
+      const username = profile?.username || "listener";
+
+      if (tab === "text") {
+        if (!textTitle.trim()) throw new Error("Add a title or question.");
+        const { error } = await supabase.from("feed_posts").insert({
+          type: textCategory === "Question" ? "question" : "text",
+          user_id: user.id,
+          username,
+          title: textTitle.trim(),
+          body: textBody.trim() || null,
+          tag: textCategory,
+          comments_enabled: commentsEnabled,
+          is_public: isPublic,
+        });
+        if (error) throw error;
       }
+
+      if (tab === "image") {
+        if (!imageFile) throw new Error("Choose an image to upload.");
+        if (!imageCaption.trim()) throw new Error("Add a caption.");
+        const imageUrl = await uploadToBucket(imageFile, "media");
+        const { error } = await supabase.from("feed_posts").insert({
+          type: "image",
+          user_id: user.id,
+          username,
+          title: imageCaption.trim(),
+          body: imageBody.trim() || null,
+          image_url: imageUrl,
+          comments_enabled: commentsEnabled,
+          is_public: isPublic,
+        });
+        if (error) throw error;
+      }
+
+      if (tab === "poll") {
+        if (!profile?.is_admin) throw new Error("Only admins can create polls here.");
+        if (!pollTitle.trim()) throw new Error("Add a poll title.");
+        const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+        if (cleanOptions.length < 2) throw new Error("Add at least 2 poll options.");
+
+        let coverUrl: string | null = null;
+        if (pollCoverFile) coverUrl = await uploadToBucket(pollCoverFile, "media");
+
+        const { error } = await supabase.from("feed_posts").insert({
+          type: "poll",
+          user_id: user.id,
+          username,
+          title: pollTitle.trim(),
+          body: pollSummary.trim() || null,
+          image_url: coverUrl,
+          poll_options: cleanOptions.map((label, index) => ({ index, label })),
+          comments_enabled: commentsEnabled,
+          is_public: isPublic,
+        });
+        if (error) throw error;
+      }
+
+      if (tab === "music") {
+        if (musicCategory === "official" && !profile?.is_admin) {
+          throw new Error("Only admins can post mainstream drops.");
+        }
+        if (!musicTitle.trim()) throw new Error("Add a song or album title.");
+        if (musicCategory === "community" && !ownsRights) {
+          throw new Error("Confirm this is your own music or you have permission to upload it.");
+        }
+
+        let coverUrl: string | null = null;
+        if (musicCoverFile) coverUrl = await uploadToBucket(musicCoverFile, "media");
+
+        if (musicKind === "single") {
+          if (!singleAudioFile && !singleLink.trim()) {
+            throw new Error("Upload an audio file or paste a Spotify/SoundCloud link.");
+          }
+          if (singleAudioFile && singleAudioFile.size > 20 * 1024 * 1024) {
+            throw new Error("Audio file must be under 20MB.");
+          }
+          const audioUrl = singleAudioFile ? await uploadToBucket(singleAudioFile, "audio") : null;
+          const { error } = await supabase.from("feed_posts").insert({
+            type: "music",
+            music_kind: "single",
+            music_category: musicCategory,
+            user_id: user.id,
+            username,
+            title: musicTitle.trim(),
+            body: musicDesc.trim() || null,
+            tag: musicTag.trim() || "Single",
+            image_url: coverUrl,
+            audio_url: audioUrl,
+            embed_url: singleLink.trim() || null,
+            comments_enabled: commentsEnabled,
+            is_public: isPublic,
+          });
+          if (error) throw error;
+        } else {
+          const validTracks = albumTracks.filter((t) => t.title.trim() && (t.file || t.link.trim()));
+          if (validTracks.length < 2) {
+            throw new Error("Albums need at least 2 tracks with titles and audio files/links.");
+          }
+          const uploadedTracks: { title: string; audio_url: string }[] = [];
+          for (const tr of validTracks) {
+            if (tr.file && tr.file.size > 20 * 1024 * 1024) {
+              throw new Error(`"${tr.title}" exceeds 20MB.`);
+            }
+            const url = tr.file ? await uploadToBucket(tr.file, "audio") : tr.link.trim();
+            uploadedTracks.push({ title: tr.title.trim(), audio_url: url });
+          }
+
+          const { error } = await supabase.from("feed_posts").insert({
+            type: "music",
+            music_kind: "album",
+            music_category: musicCategory,
+            user_id: user.id,
+            username,
+            title: musicTitle.trim(),
+            body: musicDesc.trim() || null,
+            tag: musicTag.trim() || "Album",
+            image_url: coverUrl,
+            album_tracks: uploadedTracks,
+            comments_enabled: commentsEnabled,
+            is_public: isPublic,
+          });
+          if (error) throw error;
+        }
+      }
+
+      onCreated();
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : "Could not publish post.");
+    } finally {
+      setSubmitting(false);
     }
   };
-
-  useEffect(() => {
-    loadMusic();
-  }, [user?.id]);
-
-  const toggleUpvote = async (postId: string) => {
-    if (!user) return openAuth();
-    const already = upvotes.some((u) => u.post_id === postId && u.user_id === user.id);
-    if (already) {
-      setUpvotes((prev) => prev.filter((u) => !(u.post_id === postId && u.user_id === user.id)));
-      await supabase.from("music_upvotes").delete().eq("post_id", postId).eq("user_id", user.id);
-    } else {
-      setUpvotes((prev) => [...prev, { post_id: postId, user_id: user.id }]);
-      await supabase.from("music_upvotes").insert({ post_id: postId, user_id: user.id });
-    }
-  };
-
-  const toggleSave = async (postId: string) => {
-    if (!user) return openAuth();
-    const isSaved = savedIds.includes(postId);
-    if (isSaved) {
-      setSavedIds((prev) => prev.filter((id) => id !== postId));
-      await supabase.from("saved_posts").delete().eq("post_id", postId).eq("user_id", user.id);
-      showToast("Removed from crate");
-    } else {
-      setSavedIds((prev) => [...prev, postId]);
-      await supabase.from("saved_posts").insert({ post_id: postId, user_id: user.id });
-      showToast("Saved to your crate!");
-    }
-  };
-
-  const deleteTrack = async (id: string) => {
-    setTracks((prev) => prev.filter((t) => t.id !== id));
-    await supabase.from("feed_posts").delete().eq("id", id);
-    showToast("Deleted");
-  };
-
-  const sortedTracks = [...tracks].sort((a, b) => {
-    if (sortBy === "top") {
-      const aVotes = upvotes.filter((u) => u.post_id === a.id).length;
-      const bVotes = upvotes.filter((u) => u.post_id === b.id).length;
-      if (bVotes !== aVotes) return bVotes - aVotes;
-    }
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.08] pb-4">
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wide text-sky-400">
-            Community &amp; Underground Artists
-          </span>
-          <h1 className="text-2xl font-bold text-white mt-0.5">Fan Music</h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Post your own songs or albums (also appears on the Main Feed) and upvote artists you mess with.
-          </p>
+    <form onSubmit={handleSubmit} className="surface-card p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {visibleTabs.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => { setTab(t); setErr(""); }}
+              className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                tab === t ? "bg-white text-black" : "bg-[#0b0b0e] text-zinc-400 hover:text-white"
+              }`}
+            >
+              {t === "text"
+                ? "Text"
+                : t === "image"
+                ? "Image"
+                : t === "poll"
+                ? "Official Poll"
+                : musicCategory === "official"
+                ? "Mainstream Drop"
+                : "Your Music"}
+            </button>
+          ))}
         </div>
-
-        {!profile?.is_banned && (
-          <button
-            onClick={() => (user ? setShowUpload((v) => !v) : openAuth())}
-            className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
-          >
-            {showUpload ? "Cancel" : "+ Upload Your Music"}
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="text-xs font-medium text-zinc-400 hover:text-white">
+            Cancel
           </button>
         )}
       </div>
 
-      {showUpload && (
-        <PostComposer
-          defaultTab="music"
-          musicCategory="community"
-          allowedTabs={["music"]}
-          onCreated={() => {
-            setShowUpload(false);
-            showToast("Track published to Fan Music & Feed!");
-            loadMusic();
-          }}
-          onCancel={() => setShowUpload(false)}
-        />
+      {tab === "text" && (
+        <div className="space-y-3">
+          <div className="flex gap-1.5">
+            {(["Discussion", "Question", "Opinion"] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setTextCategory(cat)}
+                className={`rounded-lg px-3 py-1 text-xs font-medium border transition ${
+                  textCategory === cat
+                    ? "border-white/40 bg-white/10 text-white font-semibold"
+                    : "border-white/10 bg-[#0b0b0e] text-zinc-400"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            maxLength={140}
+            value={textTitle}
+            onChange={(e) => setTextTitle(e.target.value)}
+            placeholder={textCategory === "Question" ? "Ask the community..." : "Headline or hot take..."}
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none"
+          />
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={textBody}
+            onChange={(e) => setTextBody(e.target.value)}
+            placeholder="Write your post..."
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none resize-none"
+          />
+        </div>
       )}
 
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-medium text-zinc-500">Sort:</span>
-        {[
-          { id: "top", label: "Top Upvoted" },
-          { id: "newest", label: "Newest" },
-        ].map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setSortBy(s.id as typeof sortBy)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              sortBy === s.id ? "bg-white text-black" : "bg-[#141418] text-zinc-400 hover:text-white"
-            }`}
-          >
-            {s.label}
-          </button>
-        ))}
+      {tab === "image" && (
+        <div className="space-y-3">
+          <label className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-[#0b0b0e] p-4 cursor-pointer hover:border-white/40 transition">
+            {imagePreview ? (
+              <img src={imagePreview} alt="Preview" className="max-h-56 rounded-lg object-contain" />
+            ) : (
+              <span className="text-xs text-zinc-400">Click to upload image (PNG, JPG, GIF • Max 10MB)</span>
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleImagePick(e.target.files?.[0] || null, setImageFile, setImagePreview)}
+              className="hidden"
+            />
+          </label>
+          <input
+            type="text"
+            maxLength={140}
+            value={imageCaption}
+            onChange={(e) => setImageCaption(e.target.value)}
+            placeholder="Image caption..."
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none"
+          />
+          <textarea
+            rows={2}
+            maxLength={600}
+            value={imageBody}
+            onChange={(e) => setImageBody(e.target.value)}
+            placeholder="Optional description..."
+            className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none resize-none"
+          />
+        </div>
+      )}
+
+      {tab === "poll" && profile?.is_admin && (
+        <div className="space-y-3.5">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <label className="h-28 w-28 shrink-0 rounded-xl border border-dashed border-white/20 bg-[#0b0b0e] flex items-center justify-center cursor-pointer overflow-hidden text-center p-2">
+              {pollCoverPreview ? (
+                <img src={pollCoverPreview} alt="Cover" className="h-full w-full object-cover rounded-lg" />
+              ) : (
+                <span className="text-xs text-zinc-400">+ Album Cover</span>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleImagePick(e.target.files?.[0] || null, setPollCoverFile, setPollCoverPreview)}
+                className="hidden"
+              />
+            </label>
+            <div className="flex-1 space-y-2">
+              <input
+                type="text"
+                maxLength={120}
+                value={pollTitle}
+                onChange={(e) => setPollTitle(e.target.value)}
+                placeholder="Poll title (e.g. New Slayr Album)"
+                className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
+              />
+              <textarea
+                rows={2}
+                maxLength={300}
+                value={pollSummary}
+                onChange={(e) => setPollSummary(e.target.value)}
+                placeholder="Summary (e.g. Rate this album 1–10)"
+                className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none resize-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-zinc-400">Options:</span>
+              <select
+                value={pollOptions.length}
+                onChange={(e) => setOptionCount(Number(e.target.value))}
+                className="rounded-lg border border-white/10 bg-[#0b0b0e] px-2.5 py-1 text-xs text-white"
+              >
+                {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                  <option key={n} value={n}>{n} choices</option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={applyTenRatingPreset}
+              className="rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-400/20"
+            >
+              Use 10 → 1 Rating Preset
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {pollOptions.map((opt, idx) => (
+              <input
+                key={idx}
+                type="text"
+                maxLength={60}
+                value={opt}
+                onChange={(e) => {
+                  const next = [...pollOptions];
+                  next[idx] = e.target.value;
+                  setPollOptions(next);
+                }}
+                placeholder={`Choice ${idx + 1}`}
+                className="rounded-xl border border-white/10 bg-[#0b0b0e] px-3 py-1.5 text-xs text-white focus:outline-none"
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "music" && (
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-1.5 bg-[#0b0b0e] p-1 rounded-xl border border-white/[0.06]">
+            {(["single", "album"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setMusicKind(k)}
+                className={`py-1.5 rounded-lg text-xs font-semibold capitalize transition ${
+                  musicKind === k ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                {k === "single" ? "Individual Song" : "Album / EP"}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <label className="h-28 w-28 shrink-0 rounded-xl border border-dashed border-white/20 bg-[#0b0b0e] flex items-center justify-center cursor-pointer overflow-hidden text-center p-2">
+              {musicCoverPreview ? (
+                <img src={musicCoverPreview} alt="Cover art" className="h-full w-full object-cover rounded-lg" />
+              ) : (
+                <span className="text-xs text-zinc-400">+ Cover Art</span>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleImagePick(e.target.files?.[0] || null, setMusicCoverFile, setMusicCoverPreview)}
+                className="hidden"
+              />
+            </label>
+            <div className="flex-1 space-y-2">
+              <input
+                type="text"
+                maxLength={100}
+                value={musicTitle}
+                onChange={(e) => setMusicTitle(e.target.value)}
+                placeholder={musicKind === "single" ? "Song title" : "Album / EP title"}
+                className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none"
+              />
+              <input
+                type="text"
+                maxLength={50}
+                value={musicTag}
+                onChange={(e) => setMusicTag(e.target.value)}
+                placeholder={musicCategory === "official" ? "Artist / Era" : "Genre / BPM (e.g. Rage • 150 BPM)"}
+                className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none"
+              />
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={musicDesc}
+                onChange={(e) => setMusicDesc(e.target.value)}
+                placeholder="Description, credits, or liner notes..."
+                className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none resize-none"
+              />
+            </div>
+          </div>
+
+          {musicKind === "single" ? (
+            <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#0b0b0e] p-3">
+              <label className="block text-xs text-zinc-300">Upload Audio (MP3 / WAV • Max 20MB)</label>
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => setSingleAudioFile(e.target.files?.[0] || null)}
+                className="text-xs text-zinc-400"
+              />
+              <input
+                type="url"
+                value={singleLink}
+                onChange={(e) => setSingleLink(e.target.value)}
+                placeholder="Or paste Spotify / SoundCloud / YouTube link"
+                className="w-full rounded-lg border border-white/10 bg-[#141418] px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none"
+              />
+            </div>
+          ) : (
+            <div className="space-y-2.5 rounded-xl border border-white/[0.06] bg-[#0b0b0e] p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-zinc-400">Album Tracklist</span>
+                <button
+                  type="button"
+                  onClick={() => setAlbumTracks([...albumTracks, { title: "", file: null, link: "" }])}
+                  className="text-xs font-semibold text-sky-400 hover:underline"
+                >
+                  + Add Track
+                </button>
+              </div>
+              {albumTracks.map((tr, idx) => (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center border-t border-white/[0.05] pt-2">
+                  <input
+                    type="text"
+                    placeholder={`Track ${idx + 1} title`}
+                    value={tr.title}
+                    onChange={(e) => {
+                      const next = [...albumTracks];
+                      next[idx].title = e.target.value;
+                      setAlbumTracks(next);
+                    }}
+                    className="sm:col-span-5 rounded-lg border border-white/10 bg-[#141418] px-2.5 py-1.5 text-xs text-white"
+                  />
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    onChange={(e) => {
+                      const next = [...albumTracks];
+                      next[idx].file = e.target.files?.[0] || null;
+                      setAlbumTracks(next);
+                    }}
+                    className="sm:col-span-6 text-xs text-zinc-400"
+                  />
+                  {albumTracks.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setAlbumTracks(albumTracks.filter((_, i) => i !== idx))}
+                      className="sm:col-span-1 text-xs text-rose-400"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {musicCategory === "community" && (
+            <label className="flex items-center gap-2 text-xs text-zinc-300">
+              <input type="checkbox" checked={ownsRights} onChange={(e) => setOwnsRights(e.target.checked)} />
+              I confirm this is my own music / beat and I have rights to share it.
+            </label>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-3">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-300">
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={commentsEnabled} onChange={(e) => setCommentsEnabled(e.target.checked)} />
+            Allow comments
+          </label>
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+            Public on Feed
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="rounded-xl bg-white px-5 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-40"
+        >
+          {submitting ? "Publishing..." : "Publish Post"}
+        </button>
       </div>
 
-      {loading ? (
-        <FeedSkeleton />
-      ) : sortedTracks.length === 0 ? (
-        <div className="surface-card p-10 text-center space-y-2">
-          <p className="text-base font-bold text-white">No fan music dropped yet</p>
-          <p className="text-xs text-zinc-400">Click &ldquo;+ Upload Your Music&rdquo; to share your song or EP.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {sortedTracks.map((tr) => {
-            const p = profilesMap[tr.user_id];
-            const name = p?.username || tr.username;
-            const albumTracks = Array.isArray(tr.album_tracks) ? tr.album_tracks : [];
-            const isAlbum = tr.music_kind === "album" && albumTracks.length > 0;
-            const active = currentTrack?.id === tr.id;
-            const trVotes = upvotes.filter((u) => u.post_id === tr.id);
-            const upvotedByMe = Boolean(user && trVotes.some((u) => u.user_id === user.id));
-            const isSaved = savedIds.includes(tr.id);
-
-            const albumQueue: Track[] = albumTracks.map((song, idx) => ({
-              id: `${tr.id}-${idx}`,
-              title: `${song.title} (${tr.title})`,
-              artist: name,
-              tag: tr.tag || "Album",
-              coverUrl: tr.image_url,
-              audioUrl: song.audio_url,
-            }));
-
-            return (
-              <div key={tr.id} className="surface-card p-5 space-y-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    <button
-                      onClick={() => toggleUpvote(tr.id)}
-                      className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2 text-xs font-bold transition shrink-0 ${
-                        upvotedByMe
-                          ? "border-sky-400/60 bg-sky-400/15 text-sky-300"
-                          : "border-white/10 bg-[#0b0b0e] text-zinc-400 hover:text-white"
-                      }`}
-                    >
-                      <span>▲</span>
-                      <span>{trVotes.length}</span>
-                    </button>
-
-                    {tr.image_url ? (
-                      <img src={tr.image_url} alt={tr.title} className="h-16 w-16 rounded-xl object-cover border border-white/10 shrink-0" />
-                    ) : (
-                      <div className="h-16 w-16 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center font-bold text-white shrink-0">
-                        {tr.title.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-
-                    <div className="min-w-0">
-                      <span className="text-xs font-semibold text-sky-400">
-                        {isAlbum ? "Album / EP" : tr.tag || "Single"}
-                      </span>
-                      <h3 className="text-base font-bold text-white truncate">{tr.title}</h3>
-                      <button onClick={() => openMember(tr.user_id, name)} className="flex items-center gap-1.5 mt-0.5">
-                        <Avatar url={p?.avatar_url} name={name} size="sm" />
-                        <UsernameTag username={name} isAdmin={p?.is_admin} nameColor={p?.name_color} className="text-xs font-bold" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => toggleSave(tr.id)}
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
-                        isSaved ? "text-sky-400 bg-sky-400/10" : "text-zinc-400 hover:text-white"
-                      }`}
-                    >
-                      {isSaved ? "Saved" : "Save"}
-                    </button>
-                    {(user?.id === tr.user_id || profile?.is_admin) && (
-                      <button onClick={() => deleteTrack(tr.id)} className="text-xs text-zinc-500 hover:text-rose-400 px-1">
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {tr.body && <p className="text-xs text-zinc-300 leading-relaxed">{tr.body}</p>}
-
-                {isAlbum ? (
-                  <div className="rounded-xl border border-white/[0.06] bg-[#0b0b0e] divide-y divide-white/[0.05]">
-                    {albumTracks.map((song, idx) => {
-                      const sId = `${tr.id}-${idx}`;
-                      const sActive = currentTrack?.id === sId;
-                      return (
-                        <button
-                          key={sId}
-                          onClick={() => playTrack(albumQueue[idx], albumQueue, idx)}
-                          className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/[0.04]"
-                        >
-                          <span className={`text-xs font-semibold ${sActive ? "text-rose-400" : "text-white"}`}>
-                            {idx + 1}. {song.title}
-                          </span>
-                          <span className="text-xs font-semibold text-zinc-400">
-                            {sActive && isPlaying ? "❚❚ Playing" : "▶ Play"}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  tr.audio_url && (
-                    <button
-                      onClick={() =>
-                        playTrack({
-                          id: tr.id,
-                          title: tr.title,
-                          artist: name,
-                          tag: tr.tag || undefined,
-                          coverUrl: tr.image_url,
-                          audioUrl: tr.audio_url!,
-                        })
-                      }
-                      className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
-                    >
-                      {active && isPlaying ? "❚❚ Pause" : "▶ Play Track"}
-                    </button>
-                  )
-                )}
-
-                <MediaEmbed url={tr.embed_url} />
-                <PostComments
-                  postId={tr.id}
-                  commentsEnabled={tr.comments_enabled !== false}
-                  initialCount={commentCounts[tr.id] || 0}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+      {err && <p className="text-xs text-rose-400">{err}</p>}
+    </form>
   );
 }
