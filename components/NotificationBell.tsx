@@ -30,7 +30,7 @@ export function NotificationBell() {
       .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
-      .limit(20)
+      .limit(25)
       .then(({ data }) => {
         if (data) setNotifs(data as Notif[]);
       });
@@ -54,6 +54,14 @@ export function NotificationBell() {
   const needsPfp = Boolean(user && profile && !profile.avatar_url);
   const unreadCount = notifs.filter((n) => !n.is_read).length + (needsPfp ? 1 : 0);
 
+  const markOneRead = async (n: Notif) => {
+    setOpen(false);
+    if (!n.is_read) {
+      setNotifs((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+      await supabase.from("notifications").update({ is_read: true }).eq("id", n.id);
+    }
+  };
+
   const markAllRead = async () => {
     if (!user) return;
     setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
@@ -62,6 +70,12 @@ export function NotificationBell() {
       .update({ is_read: true })
       .eq("user_id", user.id)
       .eq("is_read", false);
+  };
+
+  const clearAll = async () => {
+    if (!user) return;
+    setNotifs([]);
+    await supabase.from("notifications").delete().eq("user_id", user.id);
   };
 
   if (!user) return null;
@@ -78,7 +92,7 @@ export function NotificationBell() {
           <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white">
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
             {unreadCount}
           </span>
         )}
@@ -87,12 +101,19 @@ export function NotificationBell() {
       {open && (
         <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-white/12 bg-[#141418] shadow-2xl z-50 overflow-hidden">
           <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
-            <span className="text-xs font-semibold text-white">Notifications</span>
-            {notifs.some((n) => !n.is_read) && (
-              <button onClick={markAllRead} className="font-mono text-[10px] text-sky-400 hover:underline">
-                Mark all read
-              </button>
-            )}
+            <span className="text-xs font-bold text-white">Notifications</span>
+            <div className="flex items-center gap-3">
+              {notifs.some((n) => !n.is_read) && (
+                <button onClick={markAllRead} className="text-xs font-semibold text-sky-400 hover:underline">
+                  Mark read
+                </button>
+              )}
+              {notifs.length > 0 && (
+                <button onClick={clearAll} className="text-xs font-medium text-zinc-400 hover:text-white">
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.06]">
@@ -102,10 +123,10 @@ export function NotificationBell() {
                 onClick={() => setOpen(false)}
                 className="flex items-start gap-2.5 px-4 py-3 bg-rose-500/[0.07] hover:bg-rose-500/15 transition"
               >
-                <span className="mt-1 h-2 w-2 rounded-full bg-rose-400 shrink-0" />
+                <span className="mt-1.5 h-2 w-2 rounded-full bg-rose-400 shrink-0" />
                 <div>
-                  <p className="text-xs font-medium text-white">Pick your PFP</p>
-                  <p className="text-[11px] text-zinc-400">Add a profile picture &amp; bio in Settings.</p>
+                  <p className="text-xs font-semibold text-white">Pick your PFP</p>
+                  <p className="text-xs text-zinc-400">Add a profile picture &amp; bio in Settings.</p>
                 </div>
               </Link>
             )}
@@ -119,19 +140,19 @@ export function NotificationBell() {
                 <Link
                   key={n.id}
                   href={n.link || "/feed"}
-                  onClick={() => setOpen(false)}
+                  onClick={() => markOneRead(n)}
                   className={`flex items-start gap-2.5 px-4 py-3 hover:bg-white/[0.04] transition ${
-                    n.is_read ? "opacity-65" : ""
+                    n.is_read ? "opacity-60" : ""
                   }`}
                 >
                   <span
-                    className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${
+                    className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
                       n.is_read ? "bg-zinc-600" : "bg-sky-400"
                     }`}
                   />
                   <div className="min-w-0">
-                    <p className="text-xs text-zinc-200 leading-snug">{n.title}</p>
-                    <p className="font-mono text-[10px] text-zinc-500 mt-0.5">
+                    <p className="text-xs font-medium text-zinc-200 leading-snug">{n.title}</p>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
                       {new Date(n.created_at).toLocaleDateString()}
                     </p>
                   </div>

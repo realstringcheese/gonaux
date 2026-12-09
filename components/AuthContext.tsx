@@ -236,6 +236,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) setAuthError(error.message);
   };
 
+  const sendPasswordReset = async () => {
+    setAuthError("");
+    setAuthInfo("");
+    if (!email.trim()) {
+      setAuthError("Enter your email above first, then click Forgot Password.");
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    if (error) setAuthError(error.message);
+    else setAuthInfo("Password reset link sent to your email!");
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
@@ -432,6 +446,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   className="w-full rounded-xl border border-white/10 bg-[#0b0b0e] px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:border-white/35 focus:outline-none"
                 />
               </div>
+
+              {mode === "signin" && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={sendPasswordReset}
+                    className="text-xs font-medium text-sky-400 hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
 
               {authError && (
                 <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
