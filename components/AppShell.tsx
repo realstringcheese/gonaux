@@ -238,7 +238,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#0e0e12]">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0e0e12]">
       <aside className="hidden md:block w-[232px] shrink-0 pb-[72px]">{SidebarContent}</aside>
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">

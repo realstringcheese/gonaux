@@ -209,6 +209,19 @@ export function FeedStream({
     showToast("Post link copied!");
   };
 
+  const reportPost = async (post: FeedPost) => {
+    if (!user) return openAuth();
+    await supabase.from("reports").insert({
+      reporter_id: user.id,
+      reporter_username: profile?.username || "member",
+      target_type: "post",
+      target_id: post.id,
+      target_summary: `@${post.username}: ${post.title}`,
+      reason: "Flagged from Main Feed",
+    });
+    showToast("Post reported to moderators");
+  };
+
   const deletePost = async (postId: string) => {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
     await supabase.from("feed_posts").delete().eq("id", postId);
@@ -462,6 +475,14 @@ export function FeedStream({
                   >
                     Share
                   </button>
+                  {!isOwner && (
+                    <button
+                      onClick={() => reportPost(post)}
+                      className="rounded-lg px-2.5 py-1 text-xs font-semibold text-zinc-500 hover:text-rose-300 transition"
+                    >
+                      Report
+                    </button>
+                  )}
                 </div>
                 <span className="text-xs font-medium text-zinc-500">
                   {new Date(post.created_at).toLocaleDateString()}

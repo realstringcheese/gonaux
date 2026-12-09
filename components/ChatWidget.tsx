@@ -42,11 +42,12 @@ export function ChatWidget() {
   const [input, setInput] = useState("");
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [onlineCount, setOnlineCount] = useState(1);
+  const [slowModeSec, setSlowModeSec] = useState(3);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState("");
 
-  // Inline Chat Poll Creator
   const [showPollBox, setShowPollBox] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollChoices, setPollChoices] = useState(["", ""]);
@@ -68,6 +69,12 @@ export function ChatWidget() {
   };
 
   useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const t = setTimeout(() => setCooldownLeft((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownLeft]);
+
+  useEffect(() => {
     let active = true;
 
     Promise.all([
@@ -78,11 +85,13 @@ export function ChatWidget() {
         .order("created_at", { ascending: true })
         .limit(100),
       supabase.from("chat_poll_votes").select("message_id, user_id, option_index"),
-    ]).then(([{ data }, { data: pvData }]) => {
+      supabase.from("site_settings").select("value").eq("key", "chat_slowmode_seconds").maybeSingle(),
+    ]).then(([{ data }, { data: pvData }, { data: smData }]) => {
       if (!active) return;
       const list = (data as Message[]) || [];
       setMessages(list);
       setPollVotes((pvData as ChatPollVote[]) || []);
+      if (smData?.value !== undefined) setSlowModeSec(Number(smData.value) || 0);
       setLoading(false);
       loadProfilesFor(list.map((m) => m.user_id));
     });
@@ -113,18 +122,14 @@ export function ChatWidget() {
         const deletedId = (payload.old as { id?: string })?.id;
         if (deletedId) setMessages((prev) => prev.filter((m) => m.id !== deletedId));
       })
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_poll_votes" },
-        (payload) => {
-          const v = payload.new as ChatPollVote;
-          if (!v?.message_id) return;
-          setPollVotes((prev) => [
-            ...prev.filter((x) => !(x.message_id === v.message_id && x.user_id === v.user_id)),
-            v,
-          ]);
-        }
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_poll_votes" }, (payload) => {
+        const v = payload.new as ChatPollVote;
+        if (!v?.message_id) return;
+        setPollVotes((prev) => [
+          ...prev.filter((x) => !(x.message_id === v.message_id && x.user_id === v.user_id)),
+          v,
+        ]);
+      })
       .on("presence", { event: "sync" }, () => {
         const state = channel.presenceState();
         setOnlineCount(Math.max(1, Object.keys(state).length));
@@ -152,6 +157,10 @@ export function ChatWidget() {
       setSendErr("Your account is suspended from chatting.");
       return;
     }
+    if (cooldownLeft > 0 && !profile?.is_admin) {
+      setSendErr(`Slow mode: wait ${cooldownLeft}s.`);
+      return;
+    }
     if (!text.trim() || sending) return;
 
     setSending(true);
@@ -170,10 +179,11 @@ export function ChatWidget() {
       .single();
 
     if (error) {
-      setSendErr("Could not send message right now.");
+      setSendErr("Slow down — wait a couple seconds before sending again.");
     } else if (data) {
       setInput("");
       setReplyingTo(null);
+      if (!profile?.is_admin && slowModeSec > 0) setCooldownLeft(slowModeSec);
       const sent = data as Message;
       setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
       if (profile) setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
@@ -185,6 +195,10 @@ export function ChatWidget() {
     e.preventDefault();
     if (!user) return openAuth();
     if (profile?.is_banned) return;
+    if (cooldownLeft > 0 && !profile?.is_admin) {
+      setSendErr(`Slow mode: wait ${cooldownLeft}s.`);
+      return;
+    }
     const cleanChoices = pollChoices.map((c) => c.trim()).filter(Boolean);
     if (!pollQuestion.trim() || cleanChoices.length < 2) {
       setSendErr("Polls need a question and at least 2 options.");
@@ -211,6 +225,7 @@ export function ChatWidget() {
       setPollQuestion("");
       setPollChoices(["", ""]);
       setShowPollBox(false);
+      if (!profile?.is_admin && slowModeSec > 0) setCooldownLeft(slowModeSec);
       const sent = data as Message;
       setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
       if (profile) setProfilesMap((prev) => ({ ...prev, [user.id]: profile }));
@@ -231,6 +246,19 @@ export function ChatWidget() {
         { message_id: messageId, user_id: user.id, option_index: optionIndex },
         { onConflict: "message_id,user_id" }
       );
+  };
+
+  const reportMessage = async (msg: Message) => {
+    if (!user) return openAuth();
+    await supabase.from("reports").insert({
+      reporter_id: user.id,
+      reporter_username: profile?.username || "member",
+      target_type: "message",
+      target_id: msg.id,
+      target_summary: `@${msg.username}: ${msg.content.slice(0, 80)}`,
+      reason: "Flagged in Community Chat",
+    });
+    showToast("Reported to moderators");
   };
 
   const sendMessage = async (e: React.FormEvent) => {
@@ -274,15 +302,20 @@ export function ChatWidget() {
   const pinnedMsg = messages.find((m) => m.is_pinned);
 
   return (
-    <div className="surface-card flex flex-col h-[calc(100vh-11rem)] min-h-[500px] overflow-hidden">
+    <div className="surface-card flex flex-col h-[calc(100dvh-13rem)] md:h-[calc(100dvh-11rem)] min-h-[340px] overflow-hidden">
       <div className="border-b border-white/[0.08] px-4 py-3 flex items-center justify-between bg-[#0b0b0e]">
         <div className="flex items-center gap-2.5">
           <span className="h-2.5 w-2.5 rounded-full bg-lime-400 animate-pulse" />
           <span className="text-sm font-bold text-white">Live Community Chat</span>
         </div>
-        <span className="rounded-full bg-lime-400/10 border border-lime-400/25 px-2.5 py-0.5 text-xs font-semibold text-lime-300">
-          {onlineCount} Online
-        </span>
+        <div className="flex items-center gap-2">
+          {slowModeSec > 0 && (
+            <span className="text-[11px] font-medium text-zinc-400">{slowModeSec}s slow</span>
+          )}
+          <span className="rounded-full bg-lime-400/10 border border-lime-400/25 px-2.5 py-0.5 text-xs font-semibold text-lime-300">
+            {onlineCount} Online
+          </span>
+        </div>
       </div>
 
       {pinnedMsg && (
@@ -404,6 +437,11 @@ export function ChatWidget() {
                       Reply
                     </button>
                   )}
+                  {user && !isOwn && (
+                    <button onClick={() => reportMessage(msg)} className="text-xs font-medium text-zinc-500 hover:text-rose-300">
+                      Report
+                    </button>
+                  )}
                   {profile?.is_admin && (
                     <button onClick={() => togglePin(msg)} className="text-xs font-semibold text-zinc-400 hover:text-white">
                       {msg.is_pinned ? "Unpin" : "Pin"}
@@ -430,7 +468,6 @@ export function ChatWidget() {
         <div ref={bottomRef} />
       </div>
 
-      {/* Inline Chat Poll Composer */}
       {showPollBox && user && !profile?.is_banned && (
         <form onSubmit={sendChatPoll} className="border-t border-white/[0.08] bg-[#141418] p-3 space-y-2">
           <div className="flex items-center justify-between">
@@ -519,18 +556,18 @@ export function ChatWidget() {
               <button
                 type="button"
                 onClick={shareNowPlaying}
-                disabled={sending}
-                className="rounded-xl border border-white/15 bg-[#141418] px-3 py-2.5 text-xs font-semibold text-sky-300 hover:border-sky-400/50 transition"
+                disabled={sending || (cooldownLeft > 0 && !profile?.is_admin)}
+                className="rounded-xl border border-white/15 bg-[#141418] px-3 py-2.5 text-xs font-semibold text-sky-300 hover:border-sky-400/50 transition disabled:opacity-40"
               >
                 ♪ Share Playing
               </button>
             )}
             <button
               type="submit"
-              disabled={!input.trim() || sending || Boolean(profile?.is_banned)}
+              disabled={!input.trim() || sending || Boolean(profile?.is_banned) || (cooldownLeft > 0 && !profile?.is_admin)}
               className="rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-black hover:bg-zinc-200 transition disabled:opacity-40"
             >
-              {sending ? "..." : "Send"}
+              {cooldownLeft > 0 && !profile?.is_admin ? `${cooldownLeft}s` : sending ? "..." : "Send"}
             </button>
           </div>
         ) : (
