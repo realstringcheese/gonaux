@@ -53,12 +53,16 @@ export function MediaEmbed({ url }: { url?: string | null }) {
     );
   }
 
+  if (!clean.startsWith("https://") && !clean.startsWith("http://")) {
+    return null;
+  }
+
   return (
     <a
       href={clean}
       target="_blank"
       rel="noreferrer"
-      className="inline-block text-xs text-sky-300 underline break-all"
+      className="inline-block text-xs text-sky-400 underline break-all"
     >
       {clean}
     </a>
