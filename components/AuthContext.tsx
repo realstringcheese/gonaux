@@ -23,6 +23,7 @@ export interface UserProfile {
   timeout_strikes?: number;
   is_mod?: boolean;
   is_admin?: boolean;
+  is_owner?: boolean;
   is_banned?: boolean;
   created_at?: string;
 }
