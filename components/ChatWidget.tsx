@@ -289,17 +289,21 @@ export function ChatWidget() {
     await supabase.from("messages").delete().eq("id", id);
   };
 
+  const canStaffPin = Boolean(profile?.is_admin || profile?.is_mod);
+
   const togglePin = async (msg: Message) => {
-    if (!profile?.is_admin) return;
+    if (!canStaffPin) return;
     const nextPinned = !msg.is_pinned;
-    if (nextPinned) {
-      await supabase.from("messages").update({ is_pinned: false }).eq("is_pinned", true);
+    const { error } = await supabase.rpc("pin_chat_message", {
+      p_message_id: msg.id,
+      p_pinned: nextPinned,
+    });
+    if (!error) {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, is_pinned: nextPinned } : { ...m, is_pinned: false }))
+      );
+      showToast(nextPinned ? "Message pinned" : "Message unpinned");
     }
-    await supabase.from("messages").update({ is_pinned: nextPinned }).eq("id", msg.id);
-    setMessages((prev) =>
-      prev.map((m) => (m.id === msg.id ? { ...m, is_pinned: nextPinned } : { ...m, is_pinned: false }))
-    );
-    showToast(nextPinned ? "Message pinned" : "Message unpinned");
   };
 
   const banUser = async (targetId: string) => {
@@ -331,7 +335,7 @@ export function ChatWidget() {
             <span className="font-bold text-rose-300 mr-2">Pinned:</span>
             <span className="text-zinc-200 truncate">{pinnedMsg.content}</span>
           </div>
-          {profile?.is_admin && (
+          {canStaffPin && (
             <button onClick={() => togglePin(pinnedMsg)} className="text-xs font-semibold text-rose-300 hover:underline shrink-0">
               Unpin
             </button>
@@ -352,7 +356,9 @@ export function ChatWidget() {
             const p = profilesMap[msg.user_id];
             const displayName = p?.username || msg.username;
             const isOwn = user?.id === msg.user_id;
-            const canDelete = isOwn || Boolean(profile?.is_admin);
+            const targetProtected = Boolean(p?.is_admin || p?.is_owner);
+            const canDelete =
+              isOwn || Boolean(profile?.is_admin) || (Boolean(profile?.is_mod) && !targetProtected);
             const time = new Date(msg.created_at).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
@@ -392,8 +398,13 @@ export function ChatWidget() {
                           ADMIN
                         </span>
                       )}
+                      {p?.is_mod && !p?.is_admin && (
+                        <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                          MOD
+                        </span>
+                      )}
                       {p?.badge && (
-                        <span className="rounded bg-sky-400/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                        <span className="rounded bg-purple-400/15 px-1.5 py-0.5 text-[10px] font-bold text-purple-300">
                           {p.badge}
                         </span>
                       )}
@@ -449,12 +460,12 @@ export function ChatWidget() {
                       Report
                     </button>
                   )}
-                  {profile?.is_admin && (
+                  {canStaffPin && (
                     <button onClick={() => togglePin(msg)} className="text-xs font-semibold text-zinc-400 hover:text-white">
                       {msg.is_pinned ? "Unpin" : "Pin"}
                     </button>
                   )}
-                  {profile?.is_admin && !isOwn && !p?.is_banned && (
+                  {profile?.is_admin && !isOwn && !p?.is_banned && !p?.is_owner && (
                     <button
                       onClick={() => banUser(msg.user_id)}
                       className="rounded border border-rose-500/30 px-2 py-0.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"

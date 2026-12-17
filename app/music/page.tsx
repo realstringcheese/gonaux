@@ -82,6 +82,9 @@ export default function MusicPage() {
   const [composerTab, setComposerTab] = useState<"music" | "poll" | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const canCreatePoll = Boolean(profile?.is_admin || profile?.is_mod);
+  const canCreateDrop = Boolean(profile?.is_admin);
+
   const loadAll = async () => {
     setLoading(true);
     const [{ data: pData }, { data: pvData }, { data: lData }, { data: cData }, { data: sData }] =
@@ -116,7 +119,9 @@ export default function MusicPage() {
       const { data: profs } = await supabase.from("profiles").select("*").in("id", ids);
       if (profs) {
         const map: Record<string, UserProfile> = {};
-        (profs as UserProfile[]).forEach((pr) => { map[pr.id] = pr; });
+        (profs as UserProfile[]).forEach((pr) => {
+          map[pr.id] = pr;
+        });
         setProfilesMap(map);
       }
     }
@@ -181,36 +186,40 @@ export default function MusicPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wide text-rose-400">
-            Official Releases &amp; Admin Polls
+            Official Releases &amp; Staff Polls
           </span>
           <h1 className="text-2xl font-bold text-white mt-0.5">Drops &amp; Polls</h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Official album polls and mainstream drops posted by admins. Sharing your own music?{" "}
+            Official album polls and mainstream drops posted by staff. Sharing your own music?{" "}
             <Link href="/promo" className="text-sky-400 hover:underline font-semibold">
               Go to Fan Music →
             </Link>
           </p>
         </div>
 
-        {profile?.is_admin && (
+        {(canCreatePoll || canCreateDrop) && (
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setComposerTab(composerTab === "poll" ? null : "poll")}
-              className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 transition"
-            >
-              {composerTab === "poll" ? "Cancel" : "+ New Poll"}
-            </button>
-            <button
-              onClick={() => setComposerTab(composerTab === "music" ? null : "music")}
-              className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
-            >
-              {composerTab === "music" ? "Cancel" : "+ Post Mainstream Drop"}
-            </button>
+            {canCreatePoll && (
+              <button
+                onClick={() => setComposerTab(composerTab === "poll" ? null : "poll")}
+                className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 transition"
+              >
+                {composerTab === "poll" ? "Cancel" : "+ New Poll"}
+              </button>
+            )}
+            {canCreateDrop && (
+              <button
+                onClick={() => setComposerTab(composerTab === "music" ? null : "music")}
+                className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
+              >
+                {composerTab === "music" ? "Cancel" : "+ Post Mainstream Drop"}
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {composerTab && profile?.is_admin && (
+      {composerTab && (
         <PostComposer
           defaultTab={composerTab}
           musicCategory="official"
@@ -240,13 +249,18 @@ export default function MusicPage() {
                 const pVotes = pollVotes.filter((v) => v.poll_post_id === poll.id);
                 const myPick = user ? pVotes.find((v) => v.user_id === user.id)?.option_index : undefined;
                 const avg = calcNumericAvg(options, pVotes);
+                const canDelete = Boolean(profile?.is_admin || user?.id === poll.user_id);
 
                 return (
                   <div key={poll.id} className="surface-card p-5 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3.5">
                         {poll.image_url && (
-                          <img src={poll.image_url} alt={poll.title} className="h-16 w-16 rounded-xl object-cover border border-white/10" />
+                          <img
+                            src={poll.image_url}
+                            alt={poll.title}
+                            className="h-16 w-16 rounded-xl object-cover border border-white/10"
+                          />
                         )}
                         <div>
                           <h3 className="text-lg font-bold text-white">{poll.title}</h3>
@@ -263,8 +277,11 @@ export default function MusicPage() {
                             <span className="text-lg font-bold text-white">{avg}</span>
                           </div>
                         )}
-                        {profile?.is_admin && (
-                          <button onClick={() => deletePost(poll.id)} className="text-xs text-zinc-500 hover:text-rose-400">
+                        {canDelete && (
+                          <button
+                            onClick={() => deletePost(poll.id)}
+                            className="text-xs text-zinc-500 hover:text-rose-400 px-1"
+                          >
                             ✕
                           </button>
                         )}
@@ -323,6 +340,7 @@ export default function MusicPage() {
                 const tLikes = likes.filter((l) => l.post_id === tr.id);
                 const likedByMe = Boolean(user && tLikes.some((l) => l.user_id === user.id));
                 const isSaved = savedIds.includes(tr.id);
+                const canDelete = Boolean(profile?.is_admin || user?.id === tr.user_id);
 
                 const albumQueue: Track[] = albumTracks.map((song, idx) => ({
                   id: `${tr.id}-${idx}`,
@@ -338,7 +356,11 @@ export default function MusicPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3.5 min-w-0">
                         {tr.image_url ? (
-                          <img src={tr.image_url} alt={tr.title} className="h-16 w-16 rounded-xl object-cover border border-white/10 shrink-0" />
+                          <img
+                            src={tr.image_url}
+                            alt={tr.title}
+                            className="h-16 w-16 rounded-xl object-cover border border-white/10 shrink-0"
+                          />
                         ) : (
                           <div className="h-16 w-16 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center font-bold text-white shrink-0">
                             {tr.title.charAt(0).toUpperCase()}
@@ -373,7 +395,7 @@ export default function MusicPage() {
                         >
                           {isSaved ? "Saved" : "Save"}
                         </button>
-                        {profile?.is_admin && (
+                        {canDelete && (
                           <button onClick={() => deletePost(tr.id)} className="text-xs text-zinc-500 hover:text-rose-400 px-1">
                             ✕
                           </button>

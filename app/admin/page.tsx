@@ -35,6 +35,7 @@ interface ReportRow {
   target_id: string;
   target_summary: string | null;
   reason: string;
+  is_priority?: boolean;
   created_at: string;
 }
 
@@ -63,7 +64,11 @@ export default function AdminPage() {
         .limit(50),
       supabase.from("fan_folders").select("id, title, artist, username").order("created_at", { ascending: false }),
       supabase.from("announcements").select("*").order("created_at", { ascending: false }),
-      supabase.from("reports").select("*").order("created_at", { ascending: false }),
+      supabase
+        .from("reports")
+        .select("*")
+        .order("is_priority", { ascending: false })
+        .order("created_at", { ascending: false }),
     ]);
     if (m) setMembers(m as UserProfile[]);
     if (p) setPosts(p as ModPost[]);
@@ -127,16 +132,26 @@ export default function AdminPage() {
   };
 
   const toggleBan = async (m: UserProfile) => {
-    if (m.id === user.id) return;
+    if (m.id === user.id || m.is_owner) return;
     await supabase.from("profiles").update({ is_banned: !m.is_banned }).eq("id", m.id);
     setMembers((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_banned: !m.is_banned } : x)));
     showToast(m.is_banned ? "User unbanned" : "User banned");
   };
 
+  const toggleMod = async (m: UserProfile) => {
+    if (m.id === user.id || m.is_owner) return;
+    const next = !m.is_mod;
+    await supabase.from("profiles").update({ is_mod: next }).eq("id", m.id);
+    setMembers((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_mod: next } : x)));
+    showToast(next ? `@${m.username} promoted to Mod` : `Removed Mod from @${m.username}`);
+  };
+
   const toggleAdmin = async (m: UserProfile) => {
-    if (m.id === user.id) return;
-    await supabase.from("profiles").update({ is_admin: !m.is_admin }).eq("id", m.id);
-    setMembers((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_admin: !m.is_admin } : x)));
+    if (!profile.is_owner || m.id === user.id || m.is_owner) return;
+    const next = !m.is_admin;
+    await supabase.from("profiles").update({ is_admin: next }).eq("id", m.id);
+    setMembers((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_admin: next } : x)));
+    showToast(next ? `@${m.username} promoted to Admin` : `Removed Admin from @${m.username}`);
   };
 
   return (
@@ -184,9 +199,19 @@ export default function AdminPage() {
             </div>
           ) : (
             reports.map((r) => (
-              <div key={r.id} className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div
+                key={r.id}
+                className={`surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  r.is_priority ? "border-sky-400/35" : ""
+                }`}
+              >
                 <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {r.is_priority && (
+                      <span className="rounded bg-sky-400/20 px-2 py-0.5 text-[11px] font-bold text-sky-300">
+                        MOD FLAG
+                      </span>
+                    )}
                     <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-bold text-rose-300 uppercase">
                       {r.target_type}
                     </span>
@@ -285,6 +310,11 @@ export default function AdminPage() {
                           ADMIN
                         </span>
                       )}
+                      {m.is_mod && !m.is_admin && (
+                        <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                          MOD
+                        </span>
+                      )}
                       {isTimedOut && (
                         <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                           TIMED OUT
@@ -300,8 +330,8 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {m.id !== user.id && (
-                  <div className="flex items-center gap-2 shrink-0">
+                {m.id !== user.id && !m.is_owner && (
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     {isTimedOut && (
                       <button
                         onClick={() => clearTimeoutFor(m)}
@@ -320,12 +350,26 @@ export default function AdminPage() {
                     >
                       {m.is_banned ? "Unban" : "Ban"}
                     </button>
-                    <button
-                      onClick={() => toggleAdmin(m)}
-                      className="rounded-lg border border-sky-400/30 px-3 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-400/15"
-                    >
-                      {m.is_admin ? "Demote" : "Make Admin"}
-                    </button>
+                    {!m.is_admin && (
+                      <button
+                        onClick={() => toggleMod(m)}
+                        className={`rounded-lg border px-3 py-1 text-xs font-semibold ${
+                          m.is_mod
+                            ? "border-white/20 text-zinc-300"
+                            : "border-sky-400/30 text-sky-300 hover:bg-sky-400/15"
+                        }`}
+                      >
+                        {m.is_mod ? "Remove Mod" : "Make Mod"}
+                      </button>
+                    )}
+                    {profile.is_owner && (
+                      <button
+                        onClick={() => toggleAdmin(m)}
+                        className="rounded-lg border border-purple-400/30 px-3 py-1 text-xs font-semibold text-purple-300 hover:bg-purple-400/15"
+                      >
+                        {m.is_admin ? "Demote Admin" : "Make Admin"}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
