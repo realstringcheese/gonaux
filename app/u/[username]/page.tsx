@@ -82,6 +82,7 @@ export default function UserProfilePage() {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [copiedProfile, setCopiedProfile] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [tab, setTab] = useState<"all" | "music" | "posts" | "folders" | "saved">("all");
@@ -179,7 +180,7 @@ export default function UserProfilePage() {
   }
 
   const isOwner = user?.id === target.id;
-  const isMod = Boolean(viewerProfile?.is_admin);
+  const isMod = Boolean(viewerProfile?.is_admin || viewerProfile?.is_mod);
   const theme = THEME_STYLES[target.profile_theme || "obsidian"] || THEME_STYLES.obsidian;
   const cardRadius =
     target.profile_layout === "sharp"
@@ -282,7 +283,6 @@ export default function UserProfilePage() {
     return true;
   });
 
-  // Put pinned post first in All tab
   const visiblePosts =
     tab === "all" && target.pinned_post_id
       ? [...rawVisible].sort((a, b) =>
@@ -325,8 +325,13 @@ export default function UserProfilePage() {
                       ADMIN
                     </span>
                   )}
+                  {target.is_mod && !target.is_admin && (
+                    <span className="rounded bg-sky-400/20 border border-sky-400/30 px-2 py-0.5 text-[11px] font-bold text-sky-300">
+                      MOD
+                    </span>
+                  )}
                   {target.badge && (
-                    <span className="rounded bg-sky-400/15 border border-sky-400/30 px-2 py-0.5 text-[11px] font-bold text-sky-300">
+                    <span className="rounded bg-purple-400/15 border border-purple-400/30 px-2 py-0.5 text-[11px] font-bold text-purple-300">
                       {target.badge}
                     </span>
                   )}
@@ -374,11 +379,13 @@ export default function UserProfilePage() {
               <button
                 onClick={() => {
                   navigator.clipboard?.writeText(`${window.location.origin}/u/${target.username}`).catch(() => {});
+                  setCopiedProfile(true);
                   showToast("Profile link copied!");
+                  setTimeout(() => setCopiedProfile(false), 2000);
                 }}
                 className="rounded-xl border border-white/15 bg-[#0b0b0e] px-3.5 py-2 text-xs font-semibold text-zinc-300 hover:text-white transition"
               >
-                Share
+                {copiedProfile ? "✓ Copied" : "↗ Share"}
               </button>
             </div>
           </div>
@@ -547,7 +554,7 @@ export default function UserProfilePage() {
                               style={{ width: `${pct}%` }}
                             />
                             <span className="relative z-10 text-xs font-semibold text-white">{opt.label}</span>
-                            <span className="relative z-10 text-xs font-semibold text-zinc-300 tabular-nums">
+                            <span className="relative z-10 font-mono text-[11px] text-zinc-300">
                               {pct}% ({count})
                             </span>
                           </button>
@@ -584,7 +591,7 @@ export default function UserProfilePage() {
                           playTrack({
                             id: p.id,
                             title: p.title,
-                            artist: p.username,
+                            artist: target.username,
                             tag: p.tag || undefined,
                             coverUrl: p.image_url,
                             audioUrl: p.audio_url!,
@@ -627,7 +634,7 @@ export default function UserProfilePage() {
                 {(isOwner || isMod) && (
                   <button
                     onClick={() => deleteFolder(f.id)}
-                    className="rounded-lg border border-rose-500/30 px-2.5 py-1.5 text-xs font-semibold text-rose-300"
+                    className="rounded-lg border border-rose-500/30 px-2.5 py-1.5 font-mono text-[10px] text-rose-300"
                   >
                     Delete
                   </button>

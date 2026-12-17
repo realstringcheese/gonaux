@@ -62,8 +62,8 @@ export function PostComposer({
 
   const visibleTabs = (
     allowedTabs ||
-    (["text", "image", "music", ...(profile?.is_admin ? ["poll"] : [])] as ("text" | "image" | "poll" | "music")[])
-  ).filter((t) => t !== "poll" || profile?.is_admin);
+    (["text", "image", "music", ...(profile?.is_admin || profile?.is_mod) ? ["poll"] : [])] as ("text" | "image" | "poll" | "music")[])
+  ).filter((t) => t !== "poll" || profile?.is_admin || profile?.is_mod);
 
   const uploadToBucket = async (file: File, bucket: "media" | "audio") => {
     const ext = file.name.split(".").pop() || "bin";
@@ -143,7 +143,7 @@ export function PostComposer({
       }
 
       if (tab === "poll") {
-        if (!profile?.is_admin) throw new Error("Only admins can create polls here.");
+        if (!profile?.is_admin && !profile?.is_mod) throw new Error("Only admins can create polls here.");
         if (!pollTitle.trim()) throw new Error("Add a poll title.");
         const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
         if (cleanOptions.length < 2) throw new Error("Add at least 2 poll options.");
@@ -344,7 +344,7 @@ export function PostComposer({
         </div>
       )}
 
-      {tab === "poll" && profile?.is_admin && (
+      {tab === "poll" && (profile?.is_admin || profile?.is_mod) && (
         <div className="space-y-3.5">
           <div className="flex flex-col sm:flex-row gap-3">
             <label className="h-28 w-28 shrink-0 rounded-xl border border-dashed border-white/20 bg-[#0b0b0e] flex items-center justify-center cursor-pointer overflow-hidden text-center p-2">

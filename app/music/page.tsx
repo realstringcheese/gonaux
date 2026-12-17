@@ -192,7 +192,7 @@ export default function MusicPage() {
           </p>
         </div>
 
-        {profile?.is_admin && (
+        {(profile?.is_admin || profile?.is_mod) && (
           <div className="flex items-center gap-2">
             <button
               onClick={() => setComposerTab(composerTab === "poll" ? null : "poll")}
@@ -200,17 +200,18 @@ export default function MusicPage() {
             >
               {composerTab === "poll" ? "Cancel" : "+ New Poll"}
             </button>
-            <button
-              onClick={() => setComposerTab(composerTab === "music" ? null : "music")}
-              className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
-            >
-              {composerTab === "music" ? "Cancel" : "+ Post Mainstream Drop"}
-            </button>
+            {(profile?.is_admin || user?.id === poll.user_id) && (
+              <button
+                onClick={() => setComposerTab(composerTab === "music" ? null : "music")}
+                className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-black hover:bg-zinc-200 transition"
+              >
+                {composerTab === "music" ? "Cancel" : "+ Post Mainstream Drop"}
+              </button>
+            )}
           </div>
         )}
-      </div>
 
-      {composerTab && profile?.is_admin && (
+      {composerTab && (profile?.is_admin || (profile?.is_mod && composerTab === "poll")) && (
         <PostComposer
           defaultTab={composerTab}
           musicCategory="official"
@@ -263,7 +264,7 @@ export default function MusicPage() {
                             <span className="text-lg font-bold text-white">{avg}</span>
                           </div>
                         )}
-                        {profile?.is_admin && (
+                        {(profile?.is_admin || user?.id === poll.user_id) && (
                           <button onClick={() => deletePost(poll.id)} className="text-xs text-zinc-500 hover:text-rose-400">
                             ✕
                           </button>
@@ -373,7 +374,7 @@ export default function MusicPage() {
                         >
                           {isSaved ? "Saved" : "Save"}
                         </button>
-                        {profile?.is_admin && (
+                        {(profile?.is_admin || user?.id === poll.user_id) && (
                           <button onClick={() => deletePost(tr.id)} className="text-xs text-zinc-500 hover:text-rose-400 px-1">
                             ✕
                           </button>

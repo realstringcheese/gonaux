@@ -4,11 +4,11 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, Avatar, UsernameTag } from "./AuthContext";
+import { usePlayer } from "./MusicPlayer";
 import { useToast } from "./ToastContext";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { SearchModal } from "./SearchModal";
-import { usePlayer } from "./MusicPlayer";
 
 function TabIcon({ name, active }: { name: string; active: boolean }) {
   const cls = active ? "text-rose-400" : "text-zinc-500";
@@ -228,6 +228,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ADMIN
                     </span>
                   )}
+                  {profile?.is_mod && !profile?.is_admin && (
+                    <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                      MOD
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] font-medium text-zinc-400">View profile</p>
               </div>
@@ -255,7 +260,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0e0e12]">
-      <aside className={`hidden md:block w-[232px] shrink-0 ${currentTrack ? "pb-[72px]" : ""}`}>{SidebarContent}</aside>
+      <aside className={`hidden md:block w-[232px] shrink-0 ${currentTrack ? "pb-[72px]" : ""}`}>
+        {SidebarContent}
+      </aside>
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e0e12] relative">
         <header className="flex items-center justify-between border-b border-white/[0.06] bg-[#09090b]/85 backdrop-blur-md px-4 sm:px-6 h-14 shrink-0 z-30 gap-3">
@@ -324,6 +331,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           {profile?.is_admin && (
                             <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-300">
                               ADMIN
+                            </span>
+                          )}
+                          {profile?.is_mod && !profile?.is_admin && (
+                            <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-300">
+                              MOD
                             </span>
                           )}
                         </div>

@@ -300,7 +300,6 @@ export function FeedStream({
 
   return (
     <div className="space-y-4">
-      {/* Filters & Sort Bar */}
       <div className="surface-card p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -375,7 +374,7 @@ export function FeedStream({
           <p className="text-xs text-zinc-400">
             {sortBy === "following"
               ? "Follow members to see their drops here."
-              : "Hit \"+ Create Post\" to share music, images, or text."}
+              : 'Hit "+ Create Post" to share music, images, or text.'}
           </p>
         </div>
       ) : (
@@ -397,6 +396,11 @@ export function FeedStream({
                 {p?.is_admin && (
                   <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
                     ADMIN
+                  </span>
+                )}
+                {p?.is_mod && !p?.is_admin && (
+                  <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                    MOD
                   </span>
                 )}
               </button>
@@ -475,14 +479,6 @@ export function FeedStream({
                   >
                     Share
                   </button>
-                  {!isOwner && (
-                    <button
-                      onClick={() => reportPost(post)}
-                      className="rounded-lg px-2.5 py-1 text-xs font-semibold text-zinc-500 hover:text-rose-300 transition"
-                    >
-                      Report
-                    </button>
-                  )}
                   {!isOwner && (
                     <button
                       onClick={() => reportPost(post)}
