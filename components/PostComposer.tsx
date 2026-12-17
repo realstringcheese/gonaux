@@ -60,11 +60,17 @@ export function PostComposer({
   ]);
   const [ownsRights, setOwnsRights] = useState(false);
 
-  const visibleTabs = (
-    allowedTabs ||
-    (["text", "image", "music", ...(profile?.is_admin || profile?.is_mod) ? ["poll"] : [])] as ("text" | "image" | "poll" | "music")[])
-  ).filter((t) => t !== "poll" || profile?.is_admin || profile?.is_mod);
-
+const isStaff = Boolean(profile?.is_admin || profile?.is_mod);
+  const defaultTabList: ("text" | "image" | "poll" | "music")[] = [
+    "text",
+    "image",
+    "music",
+    ...(isStaff ? (["poll"] as const) : []),
+  ];
+  const visibleTabs = (allowedTabs || defaultTabList).filter(
+    (t) => t !== "poll" || isStaff
+  );
+  
   const uploadToBucket = async (file: File, bucket: "media" | "audio") => {
     const ext = file.name.split(".").pop() || "bin";
     const path = `${user!.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
